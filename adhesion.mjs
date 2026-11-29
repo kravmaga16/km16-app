@@ -500,9 +500,45 @@ if(passkeysSupported&&passkeySignIn&&passkeySetup&&passkeyRegister){
   typeof window.PublicKeyCredential.prototype.toJSON==='function'&&
   typeof client.auth.passkey?.startRegistration==='function';
 
+ const mfaPanel=$('passkey-mfa');
+ const mfaFactor=$('passkey-factor');
+ const mfaCode=$('passkey-code');
+ let mfaMemberId;
+
+ $('passkey-verify').onclick=async()=>{
+  const memberId=accountSession(session)?.user.id;
+  if(!memberId||memberId!==mfaMemberId||mfaPanel.disabled)return;
+  const code=mfaCode.value.trim();
+  if(!/^\d{6}$/.test(code)){
+   accountMessage('Saisissez les 6 chiffres de votre application d’authentification.',true);
+   return;
+  }
+  mfaPanel.disabled=true;
+  passkeyRegister.disabled=true;
+  $('logout').disabled=true;
+  try{
+   const {error}=await client.auth.mfa.challengeAndVerify({factorId:mfaFactor.value,code});
+   if(error)throw error;
+   mfaPanel.hidden=true;
+   mfaMemberId=null;
+   if(session?.user.id===memberId)accountMessage('Code vérifié. Appuyez sur « Créer une clé d’accès ».');
+  }catch{
+   if(session?.user.id===memberId)accountMessage('Vérification impossible. Prenez le code actuel dans votre application et réessayez.',true);
+  }finally{
+   mfaCode.value='';
+   mfaPanel.disabled=mfaPanel.hidden;
+   passkeyRegister.disabled=false;
+   $('logout').disabled=false;
+  }
+ };
+
  passkeyRegister.onclick=async()=>{
   const memberId=accountSession(session)?.user.id;
-  if(!memberId||passkeyRegister.disabled)return;
+  if(!memberId||passkeyRegister.disabled||(!mfaPanel.hidden&&mfaPanel.disabled))return;
+  mfaPanel.hidden=true;
+  mfaPanel.disabled=true;
+  mfaMemberId=null;
+  mfaCode.value='';
   passkeyRegister.disabled=true;
   $('logout').disabled=true;
   try{
@@ -536,6 +572,29 @@ if(passkeysSupported&&passkeySignIn&&passkeySetup&&passkeyRegister){
   }catch(error){
    if(session?.user.id!==memberId)return;
    const reason=error?.code||error?.name;
+   if(reason==='insufficient_aal'){
+    let factors;
+    try{
+     const {data,error}=await client.auth.mfa.listFactors();
+     if(error)throw error;
+     factors=data.totp;
+    }catch{
+     if(session?.user.id===memberId)accountMessage('Impossible de charger vos méthodes de vérification. Réessayez.',true);
+     return;
+    }
+    if(session?.user.id!==memberId)return;
+    if(!factors?.length){
+     accountMessage('Supabase demande une double authentification. Aucune application d’authentification vérifiée n’est disponible sur ce compte.',true);
+     return;
+    }
+    mfaMemberId=memberId;
+    mfaFactor.replaceChildren(...factors.map((factor,index)=>new Option(factor.friendly_name||'Application '+(index+1),factor.id)));
+    mfaPanel.hidden=false;
+    mfaPanel.disabled=false;
+    accountMessage('Pour créer la clé d’accès, vérifiez d’abord votre code à 6 chiffres.');
+    mfaCode.focus();
+    return;
+   }
    const messages={
     passkey_disabled:'La création de clés d’accès est indisponible pour le moment.',
     too_many_passkeys:'Ce compte a déjà atteint le nombre maximal de clés d’accès.',

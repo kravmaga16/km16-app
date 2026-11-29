@@ -495,23 +495,58 @@ if(passkeysSupported&&passkeySignIn&&passkeySetup&&passkeyRegister){
   }
  };
 
+ let pendingRegistration;
+ const canConfirmRegistration=typeof window.PublicKeyCredential.parseCreationOptionsFromJSON==='function'&&
+  typeof window.PublicKeyCredential.prototype.toJSON==='function'&&
+  typeof client.auth.passkey?.startRegistration==='function';
+
  passkeyRegister.onclick=async()=>{
   const memberId=accountSession(session)?.user.id;
   if(!memberId||passkeyRegister.disabled)return;
   passkeyRegister.disabled=true;
   $('logout').disabled=true;
-  accountMessage('Validez la création de la clé d’accès sur votre appareil…');
   try{
-   const {error}=await client.auth.registerPasskey();
-   if(error?.code==='passkey_disabled'){
-    if(session?.user.id===memberId)accountMessage('La création de clés d’accès est indisponible pour le moment.',true);
-    return;
+   if(canConfirmRegistration){
+    if(pendingRegistration?.memberId!==memberId||Date.now()>=Date.parse(pendingRegistration.expires_at)){
+     pendingRegistration=null;
+     const {data,error}=await client.auth.passkey.startRegistration();
+     if(error)throw error;
+     if(session?.user.id!==memberId)return;
+     pendingRegistration={...data,memberId};
+     passkeyRegister.textContent='Confirmer sur cet appareil';
+     accountMessage('Appuyez sur « Confirmer sur cet appareil » pour enregistrer la clé.');
+     return;
+    }
+
+    const {challenge_id,options}=pendingRegistration;
+    pendingRegistration=null;
+    const credential=await navigator.credentials.create({
+     publicKey:window.PublicKeyCredential.parseCreationOptionsFromJSON(options)
+    });
+    if(!credential)throw new DOMException('Création annulée','NotAllowedError');
+    if(session?.user.id!==memberId)return;
+    const {error}=await client.auth.passkey.verifyRegistration({challengeId:challenge_id,credential:credential.toJSON()});
+    if(error)throw error;
+   }else{
+    accountMessage('Validez la création de la clé d’accès sur votre appareil…');
+    const {error}=await client.auth.registerPasskey();
+    if(error)throw error;
    }
-   if(error)throw error;
    if(session?.user.id===memberId)accountMessage('Clé d’accès créée. Vous pouvez l’utiliser à votre prochaine connexion.');
-  }catch{
-   if(session?.user.id===memberId)accountMessage('La clé d’accès n’a pas pu être créée. Réessayez depuis Safari sur iPhone ou Chrome sur Android.',true);
+  }catch(error){
+   if(session?.user.id!==memberId)return;
+   const reason=error?.code||error?.name;
+   const messages={
+    passkey_disabled:'La création de clés d’accès est indisponible pour le moment.',
+    too_many_passkeys:'Ce compte a déjà atteint le nombre maximal de clés d’accès.',
+    webauthn_credential_exists:'Une clé d’accès est déjà enregistrée pour cet appareil.',
+    InvalidStateError:'Une clé d’accès est déjà enregistrée pour cet appareil.',
+    NotAllowedError:'L’appareil n’a pas confirmé la création. Réessayez dans Safari ou Chrome et validez la fenêtre de l’appareil.',
+    webauthn_challenge_expired:'Le délai de confirmation est dépassé. Appuyez de nouveau sur « Créer une clé d’accès ».'
+   };
+   accountMessage(Object.hasOwn(messages,reason)?messages[reason]:'La clé d’accès n’a pas pu être créée. Code : '+(/^[a-zA-Z0-9_]{1,80}$/.test(reason||'')?reason:'inconnu')+'.',true);
   }finally{
+   if(!pendingRegistration)passkeyRegister.textContent='Créer une clé d’accès';
    passkeyRegister.disabled=false;
    $('logout').disabled=false;
   }

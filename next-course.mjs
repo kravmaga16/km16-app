@@ -34,6 +34,7 @@ function render(){
  profile.value = state.selected;
  const selected = state.profiles.find(p=>p.id===state.selected);
  const category = selected?.category ?? state.selected.slice(categoryPrefix.length);
+ profile.dataset.category = category;
  const matcher = matchers[category];
  remove.hidden = !selected;
  clear.hidden = state.profiles.length === 0;

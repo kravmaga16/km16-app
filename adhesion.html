@@ -10,7 +10,12 @@ body.payment-embed{background:#f5f4f1}body.payment-embed>header,body.payment-emb
 #selection:has(#order:not([hidden]))>#chosen{margin:0 0 12px;padding:10px 12px;border-radius:8px;background:#fbeeed;color:#692027;font-weight:750}
 #selection:has(#order:not([hidden])) input:not([type=checkbox]):not([type=radio]),#selection:has(#order:not([hidden])) select{border-color:#827b77}
 #selection:has(#order:not([hidden])) :is(input,select,button):focus-visible{outline:2px solid #ad1723;outline-offset:2px}
-@media(min-width:901px){body:not(.account-view):not(.payment-embed) .layout:has(#order:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(390px,46%)}}
+@media(min-width:901px){
+ body:not(.account-view):not(.payment-embed) .layout:has(#order:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(390px,46%);align-items:start}
+ body:not(.account-view):not(.payment-embed) .layout:has(#order:not([hidden]))>:is(#km16-formula-step,aside){
+  max-block-size:76vh;max-block-size:76dvh;min-width:0;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable
+ }
+}
 body:not(.account-view) aside:has(#order:not([hidden])){display:flex;flex-direction:column}
 body:not(.account-view) aside:has(#order:not([hidden]))>#selection{order:-1}
 @media(max-width:900px){body:not(.account-view) .layout:has(#order:not([hidden]))>aside{grid-row:1}}
@@ -35,7 +40,7 @@ if (!adminQuery.has('embed') && (adminQuery.has('admin_order') || adminQuery.has
 <button id="donation-pay" type="submit">Faire un don</button>
 </form>
 <p id="donation-status" role="status" hidden></p>
-</section><ol class="km16-flow-nav" id="km16-registration-steps" aria-label="Étapes de l’inscription"><li><a href="#km16-formula-step" data-registration-step="formula" aria-current="step">1. Formule</a></li><li><a href="#km16-contact-step" data-registration-step="contact" aria-disabled="true" tabindex="-1">2. Coordonnées</a></li><li><a href="#km16-review-step" data-registration-step="review" aria-disabled="true" tabindex="-1">3. Vérification</a></li></ol><div class="layout"><section id="km16-formula-step" class="km16-formula-link" aria-label="Nos formules" tabindex="-1"><button type="button" id="resume-request" hidden>Reprendre mon inscription</button><div id="offer-notice" class="notice" hidden></div><section id="membership-journey" class="box" hidden><h2 id="membership-journey-title"></h2><p id="membership-journey-status" role="status"></p><button type="button" id="membership-journey-reuse" hidden>Reprendre les coordonnées de ce pratiquant</button><div id="membership-recommendation"></div></section><div class="filters" id="filters"></div><div class="cards" id="catalogue"></div></section><aside>
+</section><ol class="km16-flow-nav" id="km16-registration-steps" aria-label="Étapes de l’inscription"><li><a href="#km16-formula-step" data-registration-step="formula" aria-current="step">1. Formule</a></li><li><a href="#km16-contact-step" data-registration-step="contact" aria-disabled="true" tabindex="-1">2. Coordonnées</a></li><li><a href="#km16-review-step" data-registration-step="review" aria-disabled="true" tabindex="-1">3. Vérification</a></li></ol><div class="layout"><section id="km16-formula-step" class="km16-formula-link" aria-label="Nos formules" tabindex="0"><button type="button" id="resume-request" hidden>Reprendre mon inscription</button><div id="offer-notice" class="notice" hidden></div><section id="membership-journey" class="box" hidden><h2 id="membership-journey-title"></h2><p id="membership-journey-status" role="status"></p><button type="button" id="membership-journey-reuse" hidden>Reprendre les coordonnées de ce pratiquant</button><div id="membership-recommendation"></div></section><div class="filters" id="filters"></div><div class="cards" id="catalogue"></div></section><aside aria-label="Inscription et espace adhérent" tabindex="0">
 <nav class="km16-flow-nav" id="member-shortcuts" aria-label="Raccourcis de l’espace adhérent" hidden>
 <a href="./course-operations.html">Mes réservations de cours</a>
 <a href="#member-confirmed-stages" id="member-stages-shortcut" hidden>Mes stages</a>

@@ -730,10 +730,11 @@ try{
      await fill(page);await submitEmail(page,events);await notify(page);
      await page.locator('#pay').click();
      await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('demande gratuite a été enregistrée'));
-     assert.match(await page.locator('#status').textContent(),/Vous pouvez venir quand vous le souhaitez/);
+     assert.match(await page.locator('#status').textContent(),/Confirmez votre séance d’essai/);
      assert.doesNotMatch(await page.locator('#registration-validation-note').textContent(),/soumise à la validation/);
-     assert.equal(await page.getByRole('link',{name:'Consulter le planning pour mon cours d’essai'}).getAttribute('href'),'./#planning');
-     assert.equal(writes(events).find(event=>event.body.action==='checkout').body.reminder_opt_in,false,'free trials cannot opt in');
+     const trialRequest=writes(events).find(event=>event.body.action==='checkout').body;
+     assert.equal(await page.getByRole('link',{name:'Choisir ma séance d’essai'}).getAttribute('href'),'./course-booking.html?dossier_essai='+trialRequest.request_id);
+     assert.equal(trialRequest.reminder_opt_in,false,'free trials cannot opt in');
     }else if(scenario==='minor'){
      await fill(page,{minor:true});await page.locator('#guardian_name').fill('');await page.locator('#pay').click();assert.equal(otpCalls(events).length,0,'minor requires guardian');
      await page.locator('#guardian_name').fill('Parent Exemple');await submitEmail(page,events);await notify(page);const body=await checkout(page,events);assert.equal(body.guardian_name,'Parent Exemple');assert.equal(body.first_name,'Camille');

@@ -13,7 +13,7 @@ if (section && host && status) {
   frame.id = 'payment-console-frame';
   frame.allow = 'camera';
   frame.title = 'Console d’inscription et de paiement KM16';
-  frame.src = './adhesion.html?embed=1&categorie=' + encodeURIComponent(category);
+  frame.src = './adhesion.html?embed=1&edition=essai-unique-20261130&categorie=' + encodeURIComponent(category);
   frame.style.cssText = 'display:block;width:100%;height:950px;border:0;border-radius:14px;background:#f5f4f1';
   frame.referrerPolicy = 'same-origin';
   status.textContent = 'Chargement de la console d’inscription…';

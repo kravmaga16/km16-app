@@ -8,8 +8,8 @@
  --course-ink:#205a3b;--course-tint:#e8f5eb
 }
 :is(#filters button,#planning-filters button,#catalogue .tag,.schedule-badge,.km16-category-select):is([data-category^="adulte" i],[data-category^="préparation" i],[data-category="noire" i],[data-category^="ado" i],[data-category^="enfant" i],.km16-category-select:has(option:checked:is([value^="adulte" i],[value^="ado" i],[value^="enfant" i],[value="noire"]))){
- background:var(--course-tint);color:var(--course-ink);border-color:var(--course-ink)
+ background:var(--course-fill,var(--course-tint));color:var(--course-text,var(--course-ink));border-color:var(--course-ink)
 }
 :is(#filters,#planning-filters) button[aria-pressed="true"]:is([data-category^="adulte" i],[data-category^="préparation" i],[data-category^="ado" i],[data-category^="enfant" i]){
- background:var(--course-ink);color:#fff
+ --course-fill:var(--course-ink);--course-text:#fff
 }

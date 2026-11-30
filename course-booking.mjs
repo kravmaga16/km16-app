@@ -1,10 +1,23 @@
 import { courseCategoryLabel } from './course-category-label.mjs?v=ages-5-8';
+import {courseAddress,courseDirections,trialKit} from './course-arrival.mjs';
 const $=id=>document.getElementById(id);
 const account=window.supabase?.createClient('https://tlfewpbgbwesdriklxzb.supabase.co','sb_publishable_OGRSgobOGf54jlfmXGmS8g_04Ftvfsn',{auth:{storageKey:'km16-video-auth',detectSessionInUrl:false,flowType:'implicit'}});
 async function accountSession(){
  const result=await account?.auth.getSession();
  const s=result?.data?.session;
  return s?.user?.email_confirmed_at&&!s.user.is_anonymous?s:null;
+}
+const bookingParams=new URLSearchParams(location.search);
+const trialOrder=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(bookingParams.get('dossier_essai')||'')?bookingParams.get('dossier_essai'):'';
+const localSlotNow=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',dateStyle:'short',timeStyle:'short',hourCycle:'h23'}).format(new Date()).replace(' ','T');
+const trialMode=bookingParams.get('essai')==='1'||Boolean(trialOrder);
+if(trialMode){
+ $('booking-title').textContent='Réserver un cours d’essai offert';
+ $('booking-heading').textContent=trialOrder?'Confirmer la séance d’essai':'Choisir mon cours d’essai';
+ $('booking-contact').hidden=!trialOrder;
+ for(const id of ['participant-choice','first-label','last-label'])$(id).hidden=true;
+ for(const id of ['first','last','email'])$(id).required=false;
+ $('submit').textContent=trialOrder?'Réserver ce cours d’essai':'Continuer vers mes coordonnées';
 }
 let participants = [];
 let participantOwner;
@@ -24,23 +37,29 @@ $('booking-login-send').onclick=async()=>{
  button.disabled=true;
  try{
   if(!account)throw Error();
-  const {error}=await account.auth.signInWithOtp({email:email.value.trim(),options:{shouldCreateUser:true,emailRedirectTo:new URL('./',location.href).href}});
+  const redirect=new URL('./',location.href);
+  redirect.searchParams.set('confirmation','reservation');
+  if($('session').value)redirect.searchParams.set('session',$('session').value);
+  if(trialOrder)redirect.searchParams.set('dossier_essai',trialOrder);
+  const {error}=await account.auth.signInWithOtp({email:email.value.trim(),options:{shouldCreateUser:true,emailRedirectTo:redirect.href}});
   if(error)throw error;
-  status.textContent='Consultez votre boîte e-mail. Après avoir ouvert le lien, revenez ici et cliquez sur Réserver.';
+  status.textContent='Consultez votre boîte e-mail. Ouvrez le lien reçu pour retrouver la séance sélectionnée.';
  }catch{status.textContent='Le lien n’a pas pu être envoyé. Patientez un instant et réessayez.';}
  finally{button.disabled=false;}
 };
 async function refreshBookingLogin() {
  const session=await accountSession();
  $('booking-login').hidden=Boolean(session);
+ if(trialOrder)$('booking-contact').hidden=Boolean(session);
  if(session)$('email').value=session.user.email;
  $('email').readOnly=Boolean(session);
+ if(!session&&bookingParams.get('connexion')==='expiree')$('booking-login-status').textContent='Ce lien a expiré. Demandez un nouveau lien.';
  return session;
 }
 window.addEventListener('focus',()=>void refreshBookingLogin().catch(()=>{}));
 
 void refreshBookingLogin().then(async session => {
- if (!session) return;
+ if (!session||trialMode) return;
  $('email').value = session.user.email;
  $('email').readOnly = true;
  const [profileResult,bookingResult] = await Promise.all([
@@ -103,7 +122,8 @@ function refreshSessionChoices(){
  else if($('status').textContent==='Aucune séance disponible pour ces filtres.')$('status').textContent='';
 }
 function setSessionFilters(rows){
- availableSessions=rows.filter(s=>s.session_date>=todayParis()).sort((a,b)=>(a.session_date+a.start_time).localeCompare(b.session_date+b.start_time));
+ const now=localSlotNow();
+ availableSessions=rows.filter(s=>s.session_date>=todayParis()&&(!trialMode||(/^(enfant|adolescent|adulte.*tous niveaux)/i.test(s.category)&&s.session_date+'T'+s.start_time.slice(0,5)>now))).sort((a,b)=>(a.session_date+a.start_time).localeCompare(b.session_date+b.start_time));
  $('category-filter').replaceChildren(new Option('Toutes les catégories',''));
  const categories=[...new Set(availableSessions.map(s=>s.category))].sort((a,b)=>a.localeCompare(b,'fr'));
  for(const category of categories)$('category-filter').add(new Option(courseCategoryLabel(category),category));
@@ -155,7 +175,14 @@ $('book-form').onsubmit=async e=>{
  try{
   const selected=availableSessions.find(s=>s.id===$('session').value);
   if(!selected)throw Error('Veuillez choisir une séance avant de confirmer.');
-  const participant = participants[$('participant').value];
+  if(trialMode&&!trialOrder){
+   const target=new URL('./adhesion.html',location.href);
+   target.searchParams.set('produit','essai');
+   target.searchParams.set('creneau_essai',selected.id);
+   location.assign(target.href);
+   return;
+  }
+  const participant = trialOrder?null:participants[$('participant').value];
   const booking = {session_id:selected.id, first_name:$('first').value,
    last_name:$('last').value, website:$('website').value,
    ...(participant?.household_id?{household_id:participant.household_id}:{})};
@@ -173,9 +200,17 @@ $('book-form').onsubmit=async e=>{
    $('email').readOnly = Boolean(activeAccount);
    throw Error('Votre compte a changé. Renseignez le participant puis réessayez.');
   }
-  const j=await call('book',booking,activeAccount.access_token);
+  const j=await call('book',trialOrder?{...booking,trial_order_id:trialOrder}:booking,activeAccount.access_token);
   const url=cancellationUrl(j.cancellation_token);
   $('booking-summary').textContent=selected?iso(selected.session_date)+' · '+selected.start_time.slice(0,5)+'–'+selected.end_time.slice(0,5)+' · '+courseCategoryLabel(selected.category)+' · '+selected.venue:'';
+  const address=courseAddress(selected.venue);
+  $('booking-address').textContent=address;
+  $('booking-address').hidden=!address;
+  $('booking-directions').hidden=!address;
+  $('booking-directions').href=courseDirections(selected.venue);
+  $('booking-trial-kit').textContent=trialKit;
+  $('booking-trial-kit').hidden=!trialOrder;
+  $('new-booking').hidden=Boolean(trialOrder);
   $('status').textContent='Votre place est réservée ! '+(j.account_booking?'Retrouvez la séance dans Mes réservations.':'Conservez votre lien d’annulation ci-dessous.');
   $('cancel-link').href=url;$('token').value=j.cancellation_token;$('confirmation').hidden=false;
   $('new-booking').textContent = participants.length ? 'Inscrire une autre personne à cette séance' : 'Réserver une autre séance';

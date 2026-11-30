@@ -1,3 +1,5 @@
+import {courseAddress,courseDirections,trialKit} from './course-arrival.mjs';
+import {courseCategoryLabel} from './course-category-label.mjs?v=ages-5-8';
 import {adminPerformance} from './admin-performance.mjs';
 const diagnostics=adminPerformance();
 import {downloadCalendar, downloadCourseCalendar, stageCalendarFile} from './course-calendar-export.mjs?v=ages-5-8';
@@ -8,7 +10,7 @@ import {preparePhoto} from './member-photo.mjs?v=2';
 import {createMemberCamera} from './member-camera.mjs?v=4';
 import {parseEuro,eligibleProducts} from './purchase-links.mjs?v=liens1';
 import {splitAmount,ageOn,validateOrder} from './rules.mjs?v=inscription-20261124';
-import {createCheckoutAccess,verifiedAccount,normalizeEmail,saveOrderLoginReturn,validPersonalCheckoutReturn} from './checkout-account.mjs?v=member-session-20261127';
+import {createCheckoutAccess,verifiedAccount,normalizeEmail,saveOrderLoginReturn,validPersonalCheckoutReturn} from './checkout-account.mjs?v=trial-journey-20261130';
 const $=id=>document.getElementById(id),money=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n/100);
 const client=window.supabase?.createClient('https://tlfewpbgbwesdriklxzb.supabase.co','sb_publishable_OGRSgobOGf54jlfmXGmS8g_04Ftvfsn',{auth:{storageKey:'km16-video-auth',detectSessionInUrl:false,flowType:'implicit',experimental:{passkey:true}}});
 const endpoint='https://tlfewpbgbwesdriklxzb.supabase.co/functions/v1/km16-adhesions';
@@ -36,6 +38,7 @@ const requestedOrder=accountView && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12
  ? paymentReturn.get('order').toLowerCase() : '';
 const returnedOrder=paymentReturn.get('paid')==='1' ? requestedOrder : '';
 let focusedRequestedOrder=false;
+const selectedTrialSlot=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(paymentReturn.get('creneau_essai')||'')?paymentReturn.get('creneau_essai'):'';
 const trialJourney=paymentReturn.has('apres_essai')||paymentReturn.has('essai');
 const renewalJourney=paymentReturn.has('renouveler');
 const familyProfile=!accountView&&!embedded&&/^[0-9a-f-]{36}$/i.test(paymentReturn.get('profil')||'')?paymentReturn.get('profil'):'';
@@ -442,7 +445,15 @@ $('email-link-login').onsubmit=async event=>{
   const email=normalizeEmail($('account-email').value);
   if(accountView)saveOrderLoginReturn(requestedOrder,email,'account');
   else if(reuseOrder&&(renewalJourney||trialJourney))saveOrderLoginReturn(reuseOrder,email,renewalJourney?'renewal':'trial');
-  const {error}=await accountTimeout(client.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:prorataView?'https://app.km16.fr/?confirmation=admin-prorata':'https://app.km16.fr/'}}));
+  const redirect=new URL('https://app.km16.fr/');
+  if(prorataView)redirect.searchParams.set('confirmation','admin-prorata');
+  else if(accountView){
+   redirect.searchParams.set('confirmation','espace');
+   if(requestedOrder)redirect.searchParams.set('order',requestedOrder);
+   const section=location.hash.slice(1);
+   if(['member-upcoming-courses','member-confirmed-stages','my-orders'].includes(section))redirect.searchParams.set('section',section);
+  }
+  const {error}=await accountTimeout(client.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:redirect.href}}));
   if(error)throw error;
   accountMessage('Si vous avez un espace KM16 à cette adresse, consultez votre boîte e-mail pour vous connecter.');
  }
@@ -639,11 +650,36 @@ async function submitCheckout(e){
   if(r.free){
    await checkoutAccess.clear();
    const trial=isFreeTrial(selected.id,selected.amount);
-   showCheckoutFeedback(trial?'Votre demande gratuite a été enregistrée dans votre espace KM16. Vous pouvez venir quand vous le souhaitez sur une séance adaptée dans le planning. Présentez-vous à l’enseignant à votre arrivée.':'Votre demande gratuite a été enregistrée dans votre espace KM16. Le club doit la valider.');
+   showCheckoutFeedback(trial?'Votre demande gratuite a été enregistrée dans votre espace KM16. Confirmez votre séance d’essai pour retrouver l’heure et l’adresse du dojo.':'Votre demande gratuite a été enregistrée dans votre espace KM16. Le club doit la valider.');
    if(trial){
-    const planning=text('a','Consulter le planning pour mon cours d’essai',checkoutFeedback);
-    planning.href='./#planning';
-    checkoutFeedback.insertBefore(document.createElement('br'),planning);
+    const params=new URLSearchParams({dossier_essai:payload.request_id});
+    const coursePage='./course-booking.html?'+params;
+    let reserved;
+    if(selectedTrialSlot){
+     try{
+      const response=await fetch('https://tlfewpbgbwesdriklxzb.supabase.co/functions/v1/km16-course-bookings',{
+       method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+verified.access_token},
+       body:JSON.stringify({action:'book',session_id:selectedTrialSlot,trial_order_id:payload.request_id}),
+       signal:AbortSignal.timeout(12000)
+      });
+      if(response.ok)reserved=await response.json();
+     }catch{ /* The saved trial request can still be opened from the account. */ }
+    }
+    const course=reserved?.course;
+    if(course){
+     showCheckoutFeedback('Votre cours d’essai est réservé · '+upcomingDate(course.session_date)+' · '+course.start_time.slice(0,5)+'–'+course.end_time.slice(0,5)+' · '+courseCategoryLabel(course.category)+' · '+course.venue);
+     const address=courseAddress(course.venue);
+     if(address){
+      checkoutFeedback.append(document.createElement('br'),address,' · ');
+      text('a','Itinéraire',checkoutFeedback).href=courseDirections(course.venue);
+     }
+     checkoutFeedback.append(document.createElement('br'),trialKit,document.createElement('br'));
+     text('a','Voir mes réservations',checkoutFeedback).href='./course-operations.html';
+    }else{
+     if(selectedTrialSlot)showCheckoutFeedback('Votre demande d’essai est enregistrée. Choisis un créneau disponible dans la catégorie du pratiquant.');
+     checkoutFeedback.append(document.createElement('br'));
+     text('a','Choisir ma séance d’essai',checkoutFeedback).href=coursePage;
+    }
    }
    requestId=crypto.randomUUID();
    await orders();
@@ -1149,7 +1185,8 @@ function renderMyOrders(){
   if(isFreeTrial(o.product_id,o.total_cents)&&o.approval!=='rejected'){
    if(myOrderData.trial_attended_ids?.includes(o.id))text('p','Cours d’essai effectué.',box);
    else{
-    text('p','Cours d’essai offert · Demande enregistrée. Choisissez une séance adaptée au pratiquant et présentez-vous à l’enseignant à votre arrivée.',box);
+    text('p','Cours d’essai offert · Demande enregistrée. Consultez vos réservations ou choisissez une séance adaptée au pratiquant.',box);
+    text('a','Choisir ma séance d’essai',box).href='./course-booking.html?dossier_essai='+encodeURIComponent(o.id);
     const planning=text('a','Choisir ma séance dans le planning',box);planning.href='./#planning';
    }
   }else text('div',money(paid)+' encaissés sur '+money(o.total_cents)+' · Dossier : '+({pending:'en attente de validation',approved:'validé',rejected:'refusé'}[o.approval]),box);
@@ -1715,6 +1752,7 @@ async function restoreAdmin(s){
   status.textContent=error.message||'Accès administratif indisponible. Rechargez la page pour réessayer.';
  }
 }
+let focusedAccountSection=false;
 async function authState(s){
  s=accountSession(s);
  if(adminPanel){
@@ -1743,6 +1781,7 @@ async function authState(s){
  buttonState();
 
  if(!s){
+  if(accountView&&paymentReturn.get('connexion')==='expiree')accountMessage('Ce lien a expiré. Demandez un nouveau lien de connexion.',true);
   clearMemberFirstCourse();
   clearTimeout(paymentCheckTimer);showPaymentReturn();
   $('member-upcoming').hidden=true;$('member-upcoming-courses').replaceChildren();$('member-upcoming-stages').replaceChildren();
@@ -1757,6 +1796,13 @@ async function authState(s){
  }
  void loadHouseholdProfiles();
  if(!catalogueReady&&!accountView)return;await orders();
+ if(accountView&&session?.user.id===s.user.id&&!focusedAccountSection&&!requestedOrder){
+  const anchor=location.hash.slice(1);
+  if(['member-upcoming-courses','member-confirmed-stages','my-orders'].includes(anchor)){
+   focusedAccountSection=true;
+   $(anchor)?.scrollIntoView({block:'start'});
+  }
+ }
 }
 $('payment-return-refresh').onclick=orders;
 $('payment-return-orders').onclick=()=>{if(myOrderGroup!=='Tous les achats'){myOrderGroup='Tous les achats';renderMyOrders();}};

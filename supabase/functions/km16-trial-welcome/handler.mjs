@@ -23,10 +23,10 @@ export function trialWelcomeMessage(jobId, recipient) {
 
 Bienvenue chez KM16 ! Votre demande de cours d’essai offert est bien enregistrée.
 
-Vous pouvez venir quand vous le souhaitez, en choisissant dans notre planning une séance adaptée au pratiquant : enfants, adolescents ou adultes tous niveaux.
+Choisissez une séance adaptée au pratiquant dans votre espace adhérent. Les cours d’essai sont proposés aux enfants, aux adolescents et aux adultes tous niveaux.
 
-Consultez les horaires et le dojo correspondant avant votre venue :
-${SITE}/#planning
+Retrouvez votre demande et choisissez votre séance :
+${SITE}/adhesion.html?espace=1#my-orders
 
 À votre arrivée, présentez-vous à l’enseignant en précisant que vous venez pour votre cours d’essai. Nous serons heureux de vous accueillir et de vous faire découvrir le Krav Maga.
 
@@ -41,6 +41,29 @@ contact@km16.fr
     disableFileAccess: true,
     disableUrlAccess: true,
   };
+}
+
+export function trialBookingMessage(jobId, recipient, course) {
+  const message = trialWelcomeMessage(jobId, recipient);
+  const date = new Intl.DateTimeFormat('fr-FR', {dateStyle:'full', timeZone:'Europe/Paris'})
+    .format(new Date(course.session_date + 'T12:00:00Z'));
+  const dojo = String(course.venue || '').trim();
+  const key = dojo.toLowerCase().replace(/[ -]+/g, ' ');
+  const address = ['suchet', 'dojo suchet'].includes(key) ? '1 square Henry-Bataille, 75016 Paris'
+    : ['st jean', 'st jean de passy', 'saint jean de passy'].includes(key) ? '72 rue Raynouard, 75016 Paris' : '';
+  const map = address ? 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(address) : '';
+  const category = String(course.category).replace(/6[–-][89] ans/g, '5–8 ans').replace(/10[–-]14 ans/g, '9–14 ans');
+  message.subject = 'KM16 · Votre cours d’essai est réservé';
+  message.text = [
+    'Bonjour,', '', 'Votre cours d’essai offert est réservé.',
+    date + ' · ' + course.start_time.slice(0,5) + '–' + course.end_time.slice(0,5),
+    category + ' · ' + dojo,
+    ...(address ? [address, 'Itinéraire : ' + map] : []), '',
+    'Prévoyez une tenue de sport et de l’eau. Présentez-vous à l’enseignant en arrivant.', '',
+    'Retrouver ou annuler votre réservation : ' + SITE + '/adhesion.html?espace=1#member-upcoming-courses',
+    '', 'À bientôt,', 'L’équipe KM16',
+  ].join('\n');
+  return message;
 }
 
 async function equalSecret(a, b, cryptoImpl) {
@@ -132,7 +155,24 @@ export function createTrialWelcomeHandler({ env, fetcher, createMailer,
         await finish('skipped', 'identity_changed');
         return reply({ ok: true, claimed: 1, skipped: 1 });
       }
-      const message = trialWelcomeMessage(job.id, recipient);
+      let message;
+      if (job.booking_id) {
+        if (!UUID.test(job.booking_id)) throw new DeliveryError('invalid_booking_id');
+        const [booking] = await db('km16_course_bookings?id=eq.' + job.booking_id +
+          '&trial_order_id=eq.' + order.id + '&owner_id=eq.' + order.user_id +
+          '&status=eq.Inscrit&select=session_id&limit=1');
+        const [course] = booking && UUID.test(booking.session_id)
+          ? await db('km16_course_sessions?id=eq.' + booking.session_id +
+            '&enabled=eq.true&select=session_date,start_time,end_time,category,venue&limit=1')
+          : [];
+        if (!course) {
+          await finish('skipped', 'booking_unavailable');
+          return reply({ ok: true, claimed: 1, skipped: 1 });
+        }
+        message = trialBookingMessage(job.id, recipient, course);
+      } else {
+        message = trialWelcomeMessage(job.id, recipient);
+      }
       // The final database guard also detects a rejected/changed order or pause
       // committed while the current account was being verified.
       const permitted = await db('rpc/km16_prepare_trial_welcome_send', 'POST', {

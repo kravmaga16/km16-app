@@ -38,6 +38,10 @@ export function safeCheckoutReturn(kind, value, origin = globalThis.location?.or
       const value = url.searchParams.get(key);
       if (value && value.length <= 100) clean.searchParams.set(key, value);
     }
+    const trialSlot = url.searchParams.get('creneau_essai');
+    if (clean.searchParams.get('produit') === 'essai' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(trialSlot || '')) {
+      clean.searchParams.set('creneau_essai', trialSlot);
+    }
     const offer = new URLSearchParams(url.hash.slice(1)).get('offre');
     if (/^[a-f0-9]{64}$/.test(offer || '')) clean.hash = 'offre=' + offer;
     return clean.pathname + clean.search + clean.hash;
@@ -358,6 +362,8 @@ export function createCheckoutAccess({client, kind, host, emailInput, getDraft, 
         // A public product can be reselected on another device.
         if (!new URL(url, SITE).hash && /^[a-z0-9-]{1,100}$/.test(draft?.productId || '')) {
           redirect.searchParams.set('produit', draft.productId);
+          const trialSlot = new URL(url, SITE).searchParams.get('creneau_essai');
+          if (draft.productId === 'essai' && trialSlot) redirect.searchParams.set('creneau_essai', trialSlot);
         }
       }
       const {error} = await timeout(client.auth.signInWithOtp({email, options: {shouldCreateUser: true, emailRedirectTo: redirect.href}}));

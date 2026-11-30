@@ -185,6 +185,7 @@ function render(){
  const shown=bookings.filter(b=>{
   const s=byId.get(b.session_id);if(!s)return false;
   if(selectedSessionId&&b.session_id!==selectedSessionId)return false;
+  if($('filter-trial').value==='trial'&&!b.trial_order_id)return false;
   if(selectedSessionId&&sessionPendingOnly&&(b.status!=='Inscrit'||attendance.has(b.id)))return false;
   if(selectedSessionId&&sessionAbsentOnly&&(b.status!=='Inscrit'||attendance.get(b.id)!==false))return false;
   if(selectedSessionId&&sessionUnlinkedOnly&&(b.status!=='Inscrit'||memberLinks.has(b.id)||externalLinks.has(b.id)))return false;
@@ -236,7 +237,7 @@ function render(){
   const presence=document.createElement('td');
   if(b.status==='Inscrit'){
    const select=document.createElement('select');select.setAttribute('aria-label','Présence de '+b.first_name+' '+b.last_name);
-   for(const [value,label] of [['','Non renseignée'],['true','Présent'],['false','Absent']])select.add(new Option(label,value));
+   for(const [value,label] of [['',b.trial_order_id&&s.session_date>=today?'À venir':'Non renseignée'],['true',b.trial_order_id?'Venu':'Présent'],['false','Absent']])select.add(new Option(label,value));
    select.value=attendance.has(b.id)?String(attendance.get(b.id)):'';
    select.disabled=pendingAttendance.has(b.id);
    select.onchange=async()=>{
@@ -254,6 +255,15 @@ function render(){
   linkButton.onclick=()=>openMemberDialog(b,linked);
   linkCell.append(linkButton);tr.append(linkCell);
   const follow=document.createElement('td');const flags=[];if(b.status==='Inscrit'&&!memberLinks.has(b.id))flags.push('Dossier à associer');if(b.status==='Inscrit'&&s.session_date<today&&!attendance.has(b.id))flags.push('Présence à saisir');const label=document.createElement('span');label.className='km16-state '+(flags.length?'pending':'done');label.textContent=flags.length?flags.join(' · '):b.status==='Annulé'?'Annulée':'À jour';follow.append(label);tr.append(follow);
+  if(b.trial_order_id){
+   const badge=document.createElement('p');badge.textContent='Cours d’essai';follow.prepend(badge);
+   if(b.status==='Inscrit'&&attendance.get(b.id)===true){
+    const followUp=document.createElement('a');
+    followUp.href='./trials.html?dossier='+encodeURIComponent(b.trial_order_id)+'&date='+encodeURIComponent(s.session_date);
+    followUp.textContent='Suivi après l’essai';
+    follow.append(document.createElement('br'),followUp);
+   }
+  }
   [...tr.children].forEach((td,i)=>td.dataset.label=['État','Date / horaire','Cours / lieu','Pratiquant','E-mail','Statut','Présence','Fiche adhérent','Suivi'][i]||'');
   $('rows').append(tr);
  }
@@ -281,7 +291,7 @@ function render(){
   button.setAttribute('aria-label','Voir les inscrits du '+dateFr(s.session_date)+' '+s.start_time.slice(0,5)+' '+s.category);
   button.onclick=()=>{
     selectedSessionId=s.id;view='all';
-    for(const id of ['filter-date','filter-course','filter-status','filter-search'])$(id).value='';
+    for(const id of ['filter-date','filter-course','filter-status','filter-search','filter-trial'])$(id).value='';
     render();
     $('bookings-panel').scrollIntoView({behavior:'smooth',block:'start'});
   };
@@ -315,7 +325,7 @@ async function loadPendingReplacements(){
    open.type='button';open.textContent='Voir les remplacements';
    open.onclick=()=>{
     selectedSessionId=slot.session_id;view='all';
-    for(const id of ['filter-date','filter-course','filter-status','filter-search'])$(id).value='';
+    for(const id of ['filter-date','filter-course','filter-status','filter-search','filter-trial'])$(id).value='';
     render();
     if(!sessions.some(course=>course.id===slot.session_id))syncSessionMail({id:slot.session_id,enabled:false});
     $('replacement-tracking').scrollIntoView({block:'start'});
@@ -366,7 +376,7 @@ async function loadDailyCourses(){
     button.type='button';
     button.onclick=()=>{
      selectedSessionId=item.id;view='all';
-     for(const id of ['filter-date','filter-course','filter-status','filter-search'])$(id).value='';
+     for(const id of ['filter-date','filter-course','filter-status','filter-search','filter-trial'])$(id).value='';
      render();
      if(!sessions.some(course=>course.id===item.id))syncSessionMail(item);
      $(item.mail_alerts?'session-mail-panel':'bookings-panel').scrollIntoView({block:'start'});
@@ -405,7 +415,7 @@ async function loadCourseAlertQueue(){
    details.type='button';details.textContent='Voir la séance';
    details.onclick=()=>{
     selectedSessionId=item.session_id;view='all';
-    for(const id of ['filter-date','filter-course','filter-status','filter-search'])$(id).value='';
+    for(const id of ['filter-date','filter-course','filter-status','filter-search','filter-trial'])$(id).value='';
     render();
     if(!sessions.some(s=>s.id===item.session_id))syncSessionMail({id:item.session_id});
     $('session-mail-panel').scrollIntoView({block:'start'});
@@ -658,9 +668,10 @@ const plusDays=(n)=>{const d=new Date(todayParis()+'T12:00:00Z');d.setUTCDate(d.
 $('filter-today').onclick=()=>{selectedSessionId=null;quickDateRange=null;$('filter-date').value=todayParis();view='upcoming';render();};
 $('filter-tomorrow').onclick=()=>{selectedSessionId=null;quickDateRange=null;$('filter-date').value=plusDays(1);view='upcoming';render();};
 $('filter-next-seven').onclick=()=>{selectedSessionId=null;$('filter-date').value='';quickDateRange=[todayParis(),plusDays(6)];view='upcoming';render();};
+$('filter-trial').addEventListener('change',render);
 $('filter-date').addEventListener('change',()=>{quickDateRange=null;render();});
-$('reset').onclick=()=>{selectedSessionId=null;sessionPendingOnly=false;sessionUnlinkedOnly=false;sessionAbsentOnly=false;quickDateRange=null;for(const id of ['filter-date','filter-course','filter-status','filter-search'])$(id).value='';view='upcoming';render()};
-function showCoursePriority(which){selectedSessionId=null;sessionPendingOnly=false;sessionUnlinkedOnly=false;quickDateRange=null;for(const id of ['filter-date','filter-course','filter-status','filter-search'])$(id).value='';$('filter-season').value='';view=which;render();$('results-count').scrollIntoView({behavior:'smooth',block:'start'});}
+$('reset').onclick=()=>{selectedSessionId=null;sessionPendingOnly=false;sessionUnlinkedOnly=false;sessionAbsentOnly=false;quickDateRange=null;for(const id of ['filter-date','filter-course','filter-status','filter-search','filter-trial'])$(id).value='';view='upcoming';render()};
+function showCoursePriority(which){selectedSessionId=null;sessionPendingOnly=false;sessionUnlinkedOnly=false;quickDateRange=null;for(const id of ['filter-date','filter-course','filter-status','filter-search','filter-trial'])$(id).value='';$('filter-season').value='';view=which;render();$('results-count').scrollIntoView({behavior:'smooth',block:'start'});}
 $('course-action-unlinked').onclick=()=>showCoursePriority('unlinked');
 $('course-action-attendance').onclick=()=>showCoursePriority('attendance-pending');
 $('course-action-new').onclick=()=>showCoursePriority('new');

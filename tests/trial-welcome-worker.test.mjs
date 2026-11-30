@@ -9,6 +9,8 @@ const SERVICE = 'private-service-fixture';
 const TOKEN = 'a'.repeat(64);
 const JOB = '11111111-1111-4111-8111-111111111111';
 const ORDER = '22222222-2222-4222-8222-222222222222';
+const BOOKING = '44444444-4444-4444-8444-444444444444';
+const COURSE = '55555555-5555-4555-8555-555555555555';
 const USER = '33333333-3333-4333-8333-333333333333';
 const NOW = Date.parse('2026-11-20T12:00:00Z');
 const RECIPIENT = 'parent@example.invalid';
@@ -55,6 +57,17 @@ function harness(options = {}) {
       case '/auth/v1/admin/users/' + USER:
         assert.equal(call.method, 'GET');
         return json(options.wrappedAccount ? { user } : user, options.userStatus || 200);
+      case '/rest/v1/km16_course_bookings':
+        assert.equal(call.query.get('id'), 'eq.' + BOOKING);
+        assert.equal(call.query.get('trial_order_id'), 'eq.' + ORDER);
+        assert.equal(call.query.get('owner_id'), 'eq.' + USER);
+        assert.equal(call.query.get('status'), 'eq.Inscrit');
+        return json(options.bookingCancelled ? [] : [{ session_id: COURSE }]);
+      case '/rest/v1/km16_course_sessions':
+        assert.equal(call.query.get('id'), 'eq.' + COURSE);
+        assert.equal(call.query.get('enabled'), 'eq.true');
+        return json([{ session_date: '2026-11-30', start_time: '19:00:00',
+          end_time: '21:00:00', category: 'Adultes – Tous niveaux', venue: 'ST JEAN' }]);
       case '/rest/v1/rpc/km16_prepare_trial_welcome_send':
         assert.equal(call.method, 'POST');
         assert.deepEqual(body, { p_id: JOB, p_user_id: USER, p_email: RECIPIENT });
@@ -102,7 +115,7 @@ function harness(options = {}) {
   };
 }
 
-test('approved welcome choice 1 uses the exact text, sender, planning and safe single recipient', () => {
+test('welcome explains how to select a session and uses a safe single recipient', () => {
   const message = trialWelcomeMessage(JOB, RECIPIENT);
   assert.deepEqual(message.from, { name: 'KM16', address: 'contact@km16.fr' });
   assert.equal(message.replyTo, 'contact@km16.fr');
@@ -112,10 +125,10 @@ test('approved welcome choice 1 uses the exact text, sender, planning and safe s
 
 Bienvenue chez KM16 ! Votre demande de cours d’essai offert est bien enregistrée.
 
-Vous pouvez venir quand vous le souhaitez, en choisissant dans notre planning une séance adaptée au pratiquant : enfants, adolescents ou adultes tous niveaux.
+Choisissez une séance adaptée au pratiquant dans votre espace adhérent. Les cours d’essai sont proposés aux enfants, aux adolescents et aux adultes tous niveaux.
 
-Consultez les horaires et le dojo correspondant avant votre venue :
-https://app.km16.fr/#planning
+Retrouvez votre demande et choisissez votre séance :
+https://app.km16.fr/adhesion.html?espace=1#my-orders
 
 À votre arrivée, présentez-vous à l’enseignant en précisant que vous venez pour votre cours d’essai. Nous serons heureux de vous accueillir et de vous faire découvrir le Krav Maga.
 
@@ -309,4 +322,24 @@ test('insufficient execution budget prevents SMTP and protects the current reque
   const response = await h.run();
   assert.equal(response.status, 503); assert.equal((await response.json()).error, 'time_budget_exhausted');
   assert.equal(h.state, 'failed'); assert.equal(h.opened, 0);
+});
+
+test('a reserved trial receives the selected slot, address and practical instructions', async () => {
+  const h = harness({ job: { booking_id: BOOKING } });
+  assert.equal((await h.run()).status, 200);
+  assert.equal(h.state, 'accepted');
+  assert.equal(h.messages.length, 1);
+  assert.match(h.messages[0].text, /30 novembre 2026 · 19:00–21:00/);
+  assert.match(h.messages[0].text, /72 rue Raynouard, 75016 Paris/);
+  assert.match(h.messages[0].text, /Itinéraire/);
+  assert.match(h.messages[0].text, /tenue de sport et de l’eau/);
+  assert.equal((await h.run()).status, 200);
+  assert.equal(h.messages.length, 1);
+});
+
+test('a cancelled trial reservation does not send a confirmation', async () => {
+  const h = harness({ job: { booking_id: BOOKING }, bookingCancelled: true });
+  assert.equal((await h.run()).status, 200);
+  assert.equal(h.state, 'skipped');
+  assert.equal(h.opened, 0);
 });

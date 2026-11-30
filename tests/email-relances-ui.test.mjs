@@ -576,7 +576,7 @@ for(const [name,engine] of engines)test('Mobile home and booking: '+name,{timeou
   page.setDefaultTimeout(5000);
   await page.goto(origin+'/index.html');
   const hero=page.locator('.hero-copy');
-  assert.equal(await hero.getByRole('link',{name:/Réserver un cours d’essai/}).getAttribute('href'),'./adhesion.html?categorie=D%C3%A9couverte&produit=essai');
+  assert.equal(await hero.getByRole('link',{name:/Réserver un cours d’essai/}).getAttribute('href'),'./course-booking.html?essai=1');
   assert.equal(await hero.getByRole('link',{name:/Mon espace adhérent/}).getAttribute('href'),'./adhesion.html?espace=1');
   await hero.getByRole('link',{name:'Voir le planning'}).click();
   const adultLink=page.getByRole('link',{name:/Réserver cette séance.*Adultes/});

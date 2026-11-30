@@ -20,17 +20,12 @@ body:not(.account-view) aside:has(#order:not([hidden])){display:flex;flex-direct
 body:not(.account-view) aside:has(#order:not([hidden]))>#selection{order:-1}
 @media(max-width:900px){body:not(.account-view) .layout:has(#order:not([hidden]))>aside{grid-row:1}}
 #catalogue .trial-offer-card{border:2px solid #141414}
-#filters [data-category="Adultes"]{--category-ink:#173e73;--category-tint:#eaf2ff}
-#filters [data-category="Ados"]{--category-ink:#60378b;--category-tint:#f3eafa}
-#filters [data-category="Enfants"]{--category-ink:#205a3b;--category-tint:#e8f5eb}
-#filters :is([data-category="Adultes"],[data-category="Ados"],[data-category="Enfants"]){background:var(--category-tint);color:var(--category-ink);border-color:var(--category-ink)}
-#filters :is([data-category="Adultes"],[data-category="Ados"],[data-category="Enfants"])[aria-pressed="true"]{background:var(--category-ink);color:#fff}
 </style><link rel="stylesheet" href="./admin-menu.css?v=labels2"><link rel="stylesheet" href="./member-camera.css?v=2"><script>
 const adminQuery = new URLSearchParams(location.search);
 if (!adminQuery.has('embed') && (adminQuery.has('admin_order') || adminQuery.has('followup') || ['#admin', '#link-form', '#km16-followup-center'].includes(location.hash))) {
   location.replace('./adhesion-admin.html' + location.search + location.hash);
 }
-</script><link rel="stylesheet" href="./km16-mobile.css?v=1"></head><body><header><a href="./#tarifs">← Retour à KM16</a><p class="eyebrow">Krav Maga Paris 16 · Saison 2026–2027</p><h1 id="registration-title">Votre inscription, simplement.</h1><p id="registration-intro">Choisissez votre formule, remplissez votre demande, puis réglez en toute sécurité. Aucun compte à créer au préalable.</p></header><main>
+</script><link rel="stylesheet" href="./km16-mobile.css?v=1"><link rel="stylesheet" href="./course-category-colors.css?v=1"></head><body><header><a href="./#tarifs">← Retour à KM16</a><p class="eyebrow">Krav Maga Paris 16 · Saison 2026–2027</p><h1 id="registration-title">Votre inscription, simplement.</h1><p id="registration-intro">Choisissez votre formule, remplissez votre demande, puis réglez en toute sécurité. Aucun compte à créer au préalable.</p></header><main>
 <p class="notice" id="opening">Chargement des formules et des paiements…</p>
 <p class="muted" id="license-note">Pour toute adhésion annuelle, la licence FEKM coûte 33 € par pratiquant et par saison. Elle se règle séparément sur le site de la fédération. <a href="https://www.krav-maga.net/connexion/" target="_blank" rel="noopener noreferrer">Régler ma licence FEKM <span aria-hidden="true">↗</span></a>. Aucun montant de licence n’est encaissé ici.</p>
 <div id="status" role="status" aria-live="polite"></div>
@@ -108,4 +103,4 @@ if (!adminQuery.has('embed') && (adminQuery.has('admin_order') || adminQuery.has
 <details><summary>Que comprend le paiement ?</summary><p>Le règlement KM16 couvre la formule choisie. La licence FEKM de 33 € par pratiquant et par saison est réglée séparément pour les adhésions annuelles.</p></details>
 <details><summary>Faut-il un certificat médical et quelle assurance s’applique ?</summary><p>Les justificatifs d’aptitude dépendent de la situation du pratiquant et des règles de la FEKM. <a href="https://km16.fr/contacts/">Demandez à KM16 quel justificatif fournir et quelles garanties s’appliquent</a>. Ne transmettez pas de questionnaire de santé via le formulaire de paiement.</p></details>
 <details><summary>Comment inscrire plusieurs membres de ma famille ?</summary><p>Depuis votre espace KM16, vous pouvez gérer les profils de votre foyer. <a href="https://km16.fr/contacts/">Contactez KM16 avant paiement pour connaître les conditions tarifaires applicables à votre foyer</a>.</p></details>
-</section><footer style="max-width:1160px;margin:auto;padding:24px"><a href="./conditions-adhesion.html">CGV et conditions d’adhésion</a> · <a href="./reglement-interieur.html">Règlement intérieur</a> · <a href="./confidentialite.html">Confidentialité</a> · <a href="./mentions-legales.html">Mentions légales</a></footer></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2"></script><script type="module" src="./adhesion.mjs?v=categories-couleurs-20261130"></script><script type="module" src="./payment-embed.mjs?v=console-20261125"></script></body></html>
+</section><footer style="max-width:1160px;margin:auto;padding:24px"><a href="./conditions-adhesion.html">CGV et conditions d’adhésion</a> · <a href="./reglement-interieur.html">Règlement intérieur</a> · <a href="./confidentialite.html">Confidentialité</a> · <a href="./mentions-legales.html">Mentions légales</a></footer></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2"></script><script type="module" src="./adhesion.mjs?v=categories-partagees-20261130"></script><script type="module" src="./payment-embed.mjs?v=console-20261125"></script></body></html>

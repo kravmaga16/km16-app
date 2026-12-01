@@ -1883,7 +1883,7 @@ if(returnedOrder){showPaymentReturn();$('payment-return-title').focus();}
 
 const fallbackCatalogue=(async()=>{
  try{
-  const response=await fetch('./catalogue.json',{signal:AbortSignal.timeout(5000)});
+  const response=await fetch('./catalogue.json?v=stage-9-20261201',{signal:AbortSignal.timeout(5000)});
   if(!response.ok)return;
   const fallback=await response.json();
   if(!stageCatalogueLoaded&&Array.isArray(fallback)){products=fallback;render();}

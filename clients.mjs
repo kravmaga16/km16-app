@@ -1,6 +1,6 @@
 import {adminPerformance} from './admin-performance.mjs';
 const diagnostics=adminPerformance();
-import {initAdminMfa} from './admin-mfa.mjs?v=enrollment-20261123';
+import {initAdminMfa} from './admin-mfa.mjs?v=20261203-verification';
 import {withClubPayments, clubAmountKnown, clubPaymentLabel} from './club-payments.mjs';
 import {initCommunications} from './communications.mjs?v=ages-5-8';
 import {SEASON,seasonState,parisDate} from './seasons.mjs?v=1';

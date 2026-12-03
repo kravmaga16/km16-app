@@ -7,6 +7,8 @@ export function initAdminMfa(auth, panel, { login = false } = {}) {
   const factors = form.elements.factor;
   const qr = panel.querySelector('img');
   const status = panel.querySelector('[role="status"]');
+  const submit = form.querySelector('button');
+  const cancel = panel.querySelector('[data-mfa-cancel]');
   let revision = 0;
   let factorId;
 
@@ -24,16 +26,18 @@ export function initAdminMfa(auth, panel, { login = false } = {}) {
     qr.removeAttribute('src');
     qr.hidden = true;
     add.disabled = login;
-    form.querySelector('button').disabled = false;
+    submit.disabled = false;
+    if (cancel) cancel.hidden = true;
     status.textContent = '';
   }
 
   function requireData({data, error}) {
-    if (error || !data) throw Error('MFA request failed');
+    if (error) throw error;
+    if (!data) throw Error('MFA request failed');
     return data;
   }
 
-  panel.addEventListener('toggle', async () => {
+  async function refreshFactors(message) {
     reset();
     if (!panel.open) return;
     const current = revision;
@@ -48,13 +52,20 @@ export function initAdminMfa(auth, panel, { login = false } = {}) {
         verify.onclick();
         return;
       }
-      status.textContent = totp.length
+      const count = totp.length
         ? `${totp.length} application(s) d’authentification associée(s).`
         : 'Aucune application d’authentification associée.';
+      status.textContent = message ? `${message} ${count}` : count;
     } catch {
-      if (current === revision) status.textContent = 'Impossible de vérifier les applications associées.';
+      if (current === revision) {
+        status.textContent = [message, 'Impossible de charger la liste des applications.'].filter(Boolean).join(' ');
+      }
     }
-  });
+  }
+
+  panel.addEventListener('toggle', () => void refreshFactors());
+  if (cancel) cancel.onclick = () => void refreshFactors();
+  code.addEventListener('input', () => { code.value = code.value.replace(/\D/g, ''); });
 
   verify.onclick = () => {
     factorId = undefined;
@@ -84,6 +95,7 @@ export function initAdminMfa(auth, panel, { login = false } = {}) {
       enrolling = true;
       qr.src = factor.totp.qr_code;
       qr.hidden = false;
+      if (cancel) cancel.hidden = false;
       form.hidden = false;
       status.textContent = 'Scannez le code QR avec votre application, puis saisissez le code à six chiffres.';
       code.focus();
@@ -98,24 +110,44 @@ export function initAdminMfa(auth, panel, { login = false } = {}) {
   form.onsubmit = async event => {
     event.preventDefault();
     const selectedFactor = enrolling ? factorId : factors.value;
-    if (!selectedFactor) return;
+    if (!selectedFactor || submit.disabled) return;
     const current = revision;
-    const button = form.querySelector('button');
-    button.disabled = true;
+    submit.disabled = true;
+    if (cancel) cancel.disabled = true;
+    status.textContent = 'Vérification du code en cours…';
+    let timer;
     try {
-      requireData(await auth.mfa.challengeAndVerify({factorId:selectedFactor, code:code.value.trim()}));
+      const result = await Promise.race([
+        auth.mfa.challengeAndVerify({factorId: selectedFactor, code: code.value}),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(Object.assign(Error('MFA timeout'), {code: 'km16_timeout'})), 12000);
+        }),
+      ]);
+      requireData(result);
       if (current !== revision) return;
-      const message = enrolling
-        ? 'Application vérifiée. Vous pouvez associer un appareil de secours.'
-        : 'Session vérifiée par double authentification.';
-      reset();
-      status.textContent = message;
-    } catch {
+      if (enrolling && !login) {
+        await refreshFactors('Nouvel appareil validé.');
+      } else {
+        reset();
+        status.textContent = 'Session vérifiée par double authentification.';
+      }
+    } catch (error) {
       if (current !== revision) return;
       code.value = '';
-      button.disabled = false;
-      status.textContent = 'Code refusé ou expiré. Saisissez le code actuel de votre application.';
+      if (error?.code === 'km16_timeout') {
+        status.textContent = 'La vérification prend trop de temps. Fermez puis rouvrez Double authentification pour voir si le nouvel appareil a été ajouté.';
+      } else if (['mfa_factor_not_found', 'mfa_ip_address_mismatch'].includes(error?.code)) {
+        status.textContent = 'Cette association ne peut plus être validée. Recommencez avec un nouveau code QR.';
+      } else {
+        status.textContent = enrolling
+          ? 'Vérification refusée. Utilisez les six chiffres de la nouvelle entrée KM16 créée en scannant ce code QR.'
+          : 'Code refusé ou expiré. Saisissez le code actuel de votre application.';
+      }
       code.focus();
+    } finally {
+      clearTimeout(timer);
+      if (current === revision) submit.disabled = false;
+      if (cancel) cancel.disabled = false;
     }
   };
 

@@ -1,18 +1,12 @@
-const CACHE='km16-app-20261130-infos-accueil';const FILES=['./','./index.html','./logo-km16.png','./equipe-km16-480.webp','./equipe-km16-800.webp','./equipe-km16-1200.webp','./icon-192.png','./icon-512.png','./manifest.webmanifest','./robots.txt','./sitemap.xml','./stage-visibility.js?v=2','./km16-mobile.css?v=1','./app-navigation.css?v=1','./app-navigation.mjs?v=aria-20261115'];self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('km16-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
-const PRIVATE_PAGES=new Set(['adhesion-admin.html','clients.html','course-admin.html','course-operations.html','news-admin.html','trials.html']);
+const CACHE='km16-app-20261203-cache-public';const FILES=['./','./index.html','./logo-km16.png','./equipe-km16-480.webp','./equipe-km16-800.webp','./equipe-km16-1200.webp','./icon-192.png','./icon-512.png','./manifest.webmanifest','./robots.txt','./sitemap.xml','./stage-visibility.js?v=2','./km16-mobile.css?v=1','./app-navigation.css?v=1','./app-navigation.mjs?v=aria-20261115'];self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('km16-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+const PUBLIC_URLS=new Set(FILES.map(file=>new URL(file,self.registration.scope).href));
 self.addEventListener('fetch',event=>{
  const request=event.request;
- const url=new URL(request.url);
- if(request.method!=='GET'||url.origin!==self.location.origin)return;
- if(PRIVATE_PAGES.has(url.pathname.split('/').pop()))return;
- if(url.search&&request.mode==='navigate')return;
- event.respondWith(fetch(request).then(response=>{
-  if(response.ok){
-   const copy=response.clone();
-   event.waitUntil(caches.open(CACHE).then(cache=>cache.put(request,copy)).catch(()=>{}));
-  }
-  return response;
- }).catch(()=>caches.match(request)));
+ if(request.method!=='GET'||!PUBLIC_URLS.has(request.url))return;
+ event.respondWith(fetch(request).catch(async()=>{
+  const cache=await caches.open(CACHE);
+  return (await cache.match(request))||Response.error();
+ }));
 });
 self.addEventListener('push',event=>{
  let d={};try{d=event.data?.json()||{};}catch{}

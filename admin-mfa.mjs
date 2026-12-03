@@ -125,3 +125,40 @@ export function initAdminMfa(auth, panel, { login = false } = {}) {
     reset();
   };
 }
+
+export function createConsoleMfa(auth, before) {
+  const panel = document.createElement('details');
+  panel.className = 'panel';
+  panel.hidden = true;
+  panel.innerHTML = `<summary>Deuxième étape de connexion</summary>
+    <p role="status"></p>
+    <button type="button" data-mfa-add>Associer une application</button>
+    <button type="button" data-mfa-verify hidden>Vérifier cette session</button>
+    <p><img hidden alt="Code QR à scanner avec votre application d’authentification" width="200" height="200"></p>
+    <form hidden>
+      <label hidden>Application associée <select name="factor"></select></label>
+      <label>Code à six chiffres <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+      <button type="submit">Vérifier le code</button>
+    </form>
+    <button type="button" data-mfa-logout>Se déconnecter</button>`;
+  before.before(panel);
+  const reset = initAdminMfa(auth, panel, {login: true});
+  panel.querySelector('[data-mfa-logout]').onclick = () => auth.signOut();
+  return {
+    reset,
+    show() {
+      if (!panel.hidden) return;
+      panel.hidden = false;
+      panel.open = true;
+    },
+  };
+}
+
+export async function hasConsoleMfa(auth, session) {
+  try {
+    const {data, error} = await auth.mfa.getAuthenticatorAssuranceLevel(session.access_token);
+    return !error && data?.currentLevel === 'aal2';
+  } catch {
+    return false;
+  }
+}

@@ -1,3 +1,4 @@
+import {createConsoleMfa, hasConsoleMfa} from './admin-mfa.mjs?v=20261203-consoles';
 import {appendImage,prepareImage} from './news-image.mjs';
 import {parisInput,parisInstant} from './paris-time.mjs';
 const $=id=>document.getElementById(id);
@@ -108,7 +109,22 @@ async function save(publish,notify=false,schedule=false){
 }
 $('editor').onsubmit=e=>{e.preventDefault();save(false);};$('publish').onclick=()=>save(true);$('publish-notify').onclick=()=>save(true,true);$('schedule').onclick=()=>save(false,false,true);
 $('new').onclick=()=>{reset();$('title').focus();};$('refresh').onclick=load;
-async function state(s){epoch++;$('history').replaceChildren();stats=null;$('push-stats').textContent='';reset();$('list').replaceChildren();const admin=s?.user?.email?.toLowerCase()==='alexandre.marchat@gmail.com';$('login').hidden=!!s;$('forbidden').hidden=!s||admin;$('workspace').hidden=!admin;$('password').value='';if(admin)await load();}
+const consoleMfa=db ? createConsoleMfa(db.auth, $('workspace')) : null;
+let mfaRequest=0;
+let mfaPending=false;
+async function consoleAdmin(s){
+ const request=++mfaRequest;
+ const admin=s?.user?.email?.toLowerCase()==='alexandre.marchat@gmail.com';
+ mfaPending=false;
+ if(!admin){consoleMfa?.reset();return false;}
+ const verified=await hasConsoleMfa(db.auth,s);
+ if(request!==mfaRequest)return null;
+ mfaPending=!verified;
+ if(verified)consoleMfa.reset();
+ else consoleMfa.show();
+ return verified;
+}
+async function state(s){epoch++;$('history').replaceChildren();stats=null;$('push-stats').textContent='';reset();$('list').replaceChildren();const admin=await consoleAdmin(s);if(admin===null)return;$('login').hidden=!!s;$('forbidden').hidden=!s||admin||mfaPending;$('workspace').hidden=!admin;$('password').value='';if(admin)await load();}
 $('login-form').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;say('');}catch(e){say(e.message);}finally{button.disabled=false;$('password').value='';}};
 async function logout(){await db.auth.signOut();await state(null);}
 $('logout').onclick=logout;$('other').onclick=logout;

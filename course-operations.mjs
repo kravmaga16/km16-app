@@ -1,3 +1,4 @@
+import {createConsoleMfa, hasConsoleMfa} from './admin-mfa.mjs?v=20261203-consoles';
 import { courseCategoryLabel } from './course-category-label.mjs?v=ages-5-8';
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
@@ -170,12 +171,38 @@ async function payments(){
   });
  }
 }
+const privilegedView=view==='instructeur'||view==='paiements';
+const consoleMfa=privilegedView&&db ? createConsoleMfa(db.auth,rows) : null;
+let accessRevision=0;
+async function loadView(session){
+ const revision=++accessRevision;
+ rows.replaceChildren();
+ tools.replaceChildren();
+ $('signin').hidden=!!session;
+ status.textContent='';
+ if(!session){
+  consoleMfa?.reset();
+  status.textContent='Connectez-vous pour accéder à cet espace.';
+  return;
+ }
+ if(privilegedView){
+  const verified=await hasConsoleMfa(db.auth,session);
+  if(revision!==accessRevision)return;
+  if(!verified){consoleMfa.show();return;}
+  consoleMfa.reset();
+ }
+ try{
+  if(view==='instructeur')await instructors();
+  else if(view==='paiements')await payments();
+  else{go(tools,'Réserver un cours','./course-booking.html');await reservations();}
+ }catch(error){if(revision===accessRevision)status.textContent=error.message;}
+}
 try{
  if(!db)throw Error('Connexion indisponible.');
  const {data,error}=await db.auth.getSession();
  if(error)throw error;
- if(!data.session){status.textContent='Connectez-vous pour accéder à cet espace.';$('signin').hidden=false;}
- else if(view==='instructeur')await instructors();
- else if(view==='paiements')await payments();
- else{go(tools,'Réserver un cours','./course-booking.html');await reservations();}
+ if(privilegedView)db.auth.onAuthStateChange((event,session)=>{
+  if(event!=='INITIAL_SESSION'&&event!=='TOKEN_REFRESHED')setTimeout(()=>loadView(session),0);
+ });
+ await loadView(data.session);
 }catch(error){status.textContent=error.message;}

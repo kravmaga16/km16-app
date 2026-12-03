@@ -1,3 +1,4 @@
+import {createConsoleMfa, hasConsoleMfa} from './admin-mfa.mjs?v=20261203-consoles';
 import {enhanceBirthDate} from './birth-date-input.mjs?v=1';
 enhanceBirthDate(document.getElementById('trial-birth'));
 import {seasonState,parisDate} from './seasons.mjs?v=1';
@@ -21,7 +22,22 @@ async function load(){if(loading)return;loading=true;const gen=generation;try{co
 $('trial-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{await api({action:'record',first_name:$('trial-first').value,last_name:$('trial-last').value,birth_date:$('trial-birth').value,email:$('trial-email').value,attended_on:$('trial-date').value,season:$('season').value});$('trial-form').reset();$('trial-date').value=parisDate();say('Cours effectué enregistré. Les rappels sont programmés si aucun abonnement n’est trouvé.');await load();}catch(e){say(e.message);}finally{b.disabled=false;}};
 $('toggle').onclick=async()=>{$('toggle').disabled=true;try{await api({action:'configure',enabled:!enabled});await load();}catch(e){say(e.message);$('toggle').disabled=false;}};
 $('refresh').onclick=load;$('season').onchange=()=>{generation++;loading=false;load();};
-async function authState(s){generation++;loading=false;const admin=s?.user.email?.toLowerCase()==='alexandre.marchat@gmail.com';$('login').hidden=!!s;$('forbidden').hidden=!s||admin;$('workspace').hidden=!admin;$('trial-rows').replaceChildren();$('purchases').replaceChildren();$('password').value='';if(admin){$('identity').textContent=s.user.email;load();}}
+const consoleMfa=client ? createConsoleMfa(client.auth, $('workspace')) : null;
+let mfaRequest=0;
+let mfaPending=false;
+async function consoleAdmin(s){
+ const request=++mfaRequest;
+ const admin=s?.user?.email?.toLowerCase()==='alexandre.marchat@gmail.com';
+ mfaPending=false;
+ if(!admin){consoleMfa?.reset();return false;}
+ const verified=await hasConsoleMfa(client.auth,s);
+ if(request!==mfaRequest)return null;
+ mfaPending=!verified;
+ if(verified)consoleMfa.reset();
+ else consoleMfa.show();
+ return verified;
+}
+async function authState(s){generation++;loading=false;const admin=await consoleAdmin(s);if(admin===null)return;$('login').hidden=!!s;$('forbidden').hidden=!s||admin||mfaPending;$('workspace').hidden=!admin;$('trial-rows').replaceChildren();$('purchases').replaceChildren();$('password').value='';if(admin){$('identity').textContent=s.user.email;load();}}
 $('login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const {error}=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;}catch(e){say(e.message);}finally{b.disabled=false;$('password').value='';}};
 const logout=async()=>{await client.auth.signOut();authState(null);};$('logout').onclick=logout;$('other-account').onclick=logout;
 $('message1').textContent="Bonjour,\n\nJ’espère que votre cours d’essai chez KM16 vous a plu. Si vous souhaitez continuer, vous pouvez consulter la formule adaptée, le prix et les prochains créneaux ici :\n[lien vers les formules]\n\nUne question avant de vous inscrire ? Répondez directement à ce message et je vous aiderai.\n\nÀ bientôt,\nAlexandre · KM16\n\nNe plus recevoir ces rappels : [lien personnel]";

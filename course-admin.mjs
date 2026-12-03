@@ -1,3 +1,4 @@
+import {createConsoleMfa, hasConsoleMfa} from './admin-mfa.mjs?v=20261203-consoles';
 import {adminPerformance} from './admin-performance.mjs';
 const diagnostics=adminPerformance();
 const $=id=>document.getElementById(id);
@@ -596,8 +597,24 @@ async function load({initial=false}={}){
   }
  }
 }
+const consoleMfa=supa ? createConsoleMfa(supa.auth, $('workspace')) : null;
+let mfaRequest=0;
+let mfaPending=false;
+async function consoleAdmin(s){
+ const request=++mfaRequest;
+ const admin=s?.user?.email?.toLowerCase()==='alexandre.marchat@gmail.com';
+ mfaPending=false;
+ if(!admin){consoleMfa?.reset();return false;}
+ const verified=await hasConsoleMfa(supa.auth,s);
+ if(request!==mfaRequest)return null;
+ mfaPending=!verified;
+ if(verified)consoleMfa.reset();
+ else consoleMfa.show();
+ return verified;
+}
 async function authState(s){
- const admin=s?.user?.email?.toLowerCase()===ADMIN;
+ const admin=await consoleAdmin(s);
+ if(admin===null)return;
  if(admin&&session?.user.id===s.user.id){session=s;return;}
  accessRevision++;rosterRevision++;
  busy=false;fullLoaded=false;lastFullRefresh=0;activeScopeKey='';scopeVersion=null;scopeRequest=null;
@@ -611,7 +628,7 @@ async function authState(s){
  if(!admin){
   $('rows').replaceChildren();$('session-rows').replaceChildren();$('course-today-results').replaceChildren();
   if(memberDialog.open)memberDialog.close();
-  if(s)$('global-status').textContent='Accès réservé à l’administrateur KM16';
+  if(s&&!mfaPending)$('global-status').textContent='Accès réservé à l’administrateur KM16';
   return;
  }
  void loadDailyCourses();

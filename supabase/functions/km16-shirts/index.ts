@@ -1,3 +1,13 @@
+// Read the assurance level only after Supabase Auth validates this same token.
+function hasVerifiedMfa(authorization: string): boolean {
+  try {
+    const payload = authorization.slice(7).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(payload)).aal === 'aal2';
+  } catch {
+    return false;
+  }
+}
+
 import nodemailer from 'npm:nodemailer@7';
 import Stripe from 'npm:stripe@22';
 import { createCheckoutReminderRecorder } from '../_shared/checkout-reminders.mjs';
@@ -9,7 +19,7 @@ async function db(path:string,method='GET',body?:unknown){const r=await fetch(BA
 Deno.serve(async req=>{if(req.method==='OPTIONS')return new Response(null,{status:204,headers:H});if(req.method!=='POST'||req.headers.get('origin')!==SITE)return reply({error:'Accès refusé'},403);
 try{const token=req.headers.get('authorization')||'';if(!/^Bearer \S+$/.test(token))return reply({error:'Connexion nécessaire'},401);
 const auth=await fetch(BASE+'/auth/v1/user',{headers:{apikey:KEY,Authorization:token}});if(!auth.ok)return reply({error:'Session expirée'},401);const user=await auth.json();if(!user.email_confirmed_at||user.is_anonymous)return reply({error:'Confirmez votre e-mail'},403);
-const data=await req.json();const admin=user.email?.toLowerCase()==='alexandre.marchat@gmail.com';
+const data=await req.json();const admin=user.email?.toLowerCase()==='alexandre.marchat@gmail.com'&&hasVerifiedMfa(token);
 async function reconcile(o:any){if(o.status!=='pending'||!o.stripe_session_id)return o;const provider=o.livemode?liveStripe:stripe;if(!provider)throw Error('Stripe production indisponible');const session=await provider.checkout.sessions.retrieve(o.stripe_session_id);if(session.livemode!==o.livemode||session.metadata?.km16_shirt_order!==o.id||session.amount_total!==o.amount_cents||session.currency!=='eur')throw Error('Paiement Stripe incohérent');if(session.payment_status==='paid'){const a=await db('km16_shirt_orders?id=eq.'+o.id,'PATCH',{status:'paid'});return a[0]||{...o,status:'paid'};}if(session.status==='expired'){const a=await db('km16_shirt_orders?id=eq.'+o.id,'PATCH',{status:'cancelled'});return a[0]||{...o,status:'cancelled'};}return o;}
 if(data.action==='list'){const rows=await db('km16_shirt_orders?livemode=eq.'+ACTIVE_LIVE+'&'+(admin?'':'user_id=eq.'+user.id+'&')+'order=created_at.desc&limit=100');return reply({orders:await Promise.all(rows.map(reconcile))});}
 if(data.action==='store-status')return reply({livemode:ACTIVE_LIVE});

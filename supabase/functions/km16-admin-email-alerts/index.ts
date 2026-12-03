@@ -1,3 +1,13 @@
+// Read the assurance level only after Supabase Auth validates this same token.
+function hasVerifiedMfa(authorization: string): boolean {
+  try {
+    const payload = authorization.slice(7).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(payload)).aal === 'aal2';
+  } catch {
+    return false;
+  }
+}
+
 // KM16 - read-only email follow-up alerts.
 // Requires SUPABASE_URL, SUPABASE_ANON_KEY and
 // SUPABASE_SERVICE_ROLE_KEY in the server environment. Never bundle in GitHub Pages.
@@ -31,6 +41,7 @@ Deno.serve(async (req) => {
     // Existing KM16 admin convention, checked against the Auth server response.
     if (user.email?.toLowerCase() !== ADMIN_EMAIL || !user.email_confirmed_at || user.is_anonymous)
       return json({ error: 'Accès refusé' }, 403);
+  if(!hasVerifiedMfa('Bearer '+token))return json({error:'Double authentification requise'},403);
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body))
       return json({ error: 'Requête invalide' }, 400);

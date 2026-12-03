@@ -1,3 +1,13 @@
+// Read the assurance level only after Supabase Auth validates this same token.
+function hasVerifiedMfa(authorization: string): boolean {
+  try {
+    const payload = authorization.slice(7).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(payload)).aal === 'aal2';
+  } catch {
+    return false;
+  }
+}
+
 const MAX_BYTES = 5 * 1024 * 1024;
 const BUCKET = 'km16-member-documents';
 const SITE = 'https://app.km16.fr';
@@ -73,7 +83,7 @@ Deno.serve(async request => {
     if (!user.email_confirmed_at || user.is_anonymous) return reply({ error: 'Confirmez votre adresse e-mail.' }, 403);
 
     const service = { apikey: key, Authorization: 'Bearer ' + key };
-    const admin = user.email?.toLowerCase() === 'alexandre.marchat@gmail.com';
+    const admin = user.email?.toLowerCase() === 'alexandre.marchat@gmail.com' && hasVerifiedMfa(token);
     if (action === 'review' && !admin) return reply({ error: 'Accès privé.' }, 403);
     const ownerFilter = admin && action !== 'upload' ? '' : '&user_id=eq.' + user.id;
     const eligibility = action === 'upload' ? '&approval=neq.rejected' : '';

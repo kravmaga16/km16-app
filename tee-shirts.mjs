@@ -1,3 +1,4 @@
+import {createConsoleMfa, hasConsoleMfa} from './admin-mfa.mjs?v=20261203-consoles';
 import {createCheckoutAccess, verifiedAccount, normalizeEmail} from './checkout-account.mjs?v=20261118';
 
 const $=id=>document.getElementById(id);
@@ -42,13 +43,15 @@ const access=createCheckoutAccess({
  },
  onVerified:()=>message('Votre adresse e-mail est confirmée. Vous pouvez continuer vers le paiement.')
 });
+const shirtMfa=client ? createConsoleMfa(client.auth, $('admin')) : null;
 function account(next){
  const previous=session;session=verifiedAccount(next);
  if(previous&&!session){void access.clear();$('purchase-email').value='';$('checkout-reminder').checked=false;}
  if(previous&&session&&previous.user.id!==session.user.id)$('checkout-reminder').checked=false;
  const previousEmail=normalizeEmail($('purchase-email').value);
  if(session&&previousEmail&&previousEmail!==normalizeEmail(session.user.email)){void access.clear();$('checkout-reminder').checked=false;message('Vous êtes connecté avec '+session.user.email+'. Vérifiez cette adresse avant de valider votre commande.');}
- $('admin').hidden=session?.user?.email?.toLowerCase()!=='alexandre.marchat@gmail.com';
+ $('admin').hidden=true;
+ if(session?.user?.email?.toLowerCase()!=='alexandre.marchat@gmail.com')shirtMfa?.reset();
  $('stripe-diagnostic').hidden=$('admin').hidden;
  $('guest-account').hidden=!!session;$('connected').hidden=!session;$('my-orders').hidden=!session;
  $('identity').textContent=session?'Connecté avec '+session.user.email:'';
@@ -70,7 +73,7 @@ async function api(data,expectedAccount=null){
  }
  return x;
 }
-async function load(){if(!session){$('admin').hidden=true;return;}const userId=session.user.id;const admin=session.user.email?.toLowerCase()==='alexandre.marchat@gmail.com';$('admin').hidden=!admin;try{const {orders}=await api({action:'list'});if(session?.user.id!==userId)return;$('orders').replaceChildren();$('admin-orders').replaceChildren();for(const o of orders){if(admin){if(o.status==='paid'&&!o.collected_at){const li=document.createElement('li');li.textContent=o.email+' · '+o.sizes.join(' + ')+' · '+(o.amount_cents/100)+' € ';const b=document.createElement('button');b.textContent='Marquer comme remis';b.onclick=async()=>{if(!confirm('Confirmer la remise au club ?'))return;try{const result=await api({action:'collect',id:o.id});await load();message(result.email_sent?(result.test?'Retrait enregistré. E-mail de test envoyé à l’administrateur.':'Retrait enregistré. Confirmation envoyée à l’acheteur.'):(result.message||'Retrait enregistré, envoi e-mail à vérifier.'));}catch(e){message(e.message)}};li.append(b);$('admin-orders').append(li);}else if(o.collected_at&&o.handover_email_status==='failed'){const li=document.createElement('li');li.textContent=o.email+' · '+o.sizes.join(' + ')+' · remise enregistrée · e-mail non envoyé ';const b=document.createElement('button');b.textContent='Relancer l’e-mail de remise';b.onclick=async()=>{b.disabled=true;try{const r=await api({action:'retry-handover-email',id:o.id});await load();message(r.email_sent?'E-mail de remise accepté par OVH.':(r.message||'Envoi non confirmé.'));}catch(e){message(e.message);b.disabled=false;}};li.append(b);$('admin-orders').append(li);}}if(o.user_id===session.user.id){const li=document.createElement('li');li.textContent=o.sizes.join(' + ')+' · '+(o.amount_cents/100)+' € · '+(o.collected_at?'Retiré au club':o.status==='paid'?'Payé · à retirer au club':o.status==='cancelled'?'Annulé':'Paiement en attente');$('orders').append(li);}}}catch(e){message(e.message);}}
+async function load(){if(!session){$('admin').hidden=true;return;}const current=session;const userId=current.user.id;const isPresident=current.user.email?.toLowerCase()==='alexandre.marchat@gmail.com';const admin=isPresident&&await hasConsoleMfa(client.auth,current);if(session!==current)return;if(admin)shirtMfa.reset();else if(isPresident)shirtMfa.show();$('admin').hidden=!admin;$('stripe-diagnostic').hidden=!admin;try{const {orders}=await api({action:'list'});if(session?.user.id!==userId)return;$('orders').replaceChildren();$('admin-orders').replaceChildren();for(const o of orders){if(admin){if(o.status==='paid'&&!o.collected_at){const li=document.createElement('li');li.textContent=o.email+' · '+o.sizes.join(' + ')+' · '+(o.amount_cents/100)+' € ';const b=document.createElement('button');b.textContent='Marquer comme remis';b.onclick=async()=>{if(!confirm('Confirmer la remise au club ?'))return;try{const result=await api({action:'collect',id:o.id});await load();message(result.email_sent?(result.test?'Retrait enregistré. E-mail de test envoyé à l’administrateur.':'Retrait enregistré. Confirmation envoyée à l’acheteur.'):(result.message||'Retrait enregistré, envoi e-mail à vérifier.'));}catch(e){message(e.message)}};li.append(b);$('admin-orders').append(li);}else if(o.collected_at&&o.handover_email_status==='failed'){const li=document.createElement('li');li.textContent=o.email+' · '+o.sizes.join(' + ')+' · remise enregistrée · e-mail non envoyé ';const b=document.createElement('button');b.textContent='Relancer l’e-mail de remise';b.onclick=async()=>{b.disabled=true;try{const r=await api({action:'retry-handover-email',id:o.id});await load();message(r.email_sent?'E-mail de remise accepté par OVH.':(r.message||'Envoi non confirmé.'));}catch(e){message(e.message);b.disabled=false;}};li.append(b);$('admin-orders').append(li);}}if(o.user_id===session.user.id){const li=document.createElement('li');li.textContent=o.sizes.join(' + ')+' · '+(o.amount_cents/100)+' € · '+(o.collected_at?'Retiré au club':o.status==='paid'?'Payé · à retirer au club':o.status==='cancelled'?'Annulé':'Paiement en attente');$('orders').append(li);}}}catch(e){message(e.message);}}
 $('refresh').onclick=load;
 $('login').onsubmit=async e=>{
  e.preventDefault();const button=$('login-submit');if(button.disabled)return;button.disabled=true;

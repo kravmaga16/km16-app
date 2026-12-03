@@ -1,3 +1,13 @@
+// Read the assurance level only after Supabase Auth validates this same token.
+function hasVerifiedMfa(authorization: string): boolean {
+  try {
+    const payload = authorization.slice(7).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(payload)).aal === 'aal2';
+  } catch {
+    return false;
+  }
+}
+
 // Administrative review journal only. Never sends mail or changes delivery states.
 // The Auth server verifies the caller; service_role remains on this server only.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.10';
@@ -59,6 +69,7 @@ Deno.serve(async (req) => {
     if (authError || !user) return json({ error: 'Session invalide' }, 401);
     if (user.email?.toLowerCase() !== ADMIN_EMAIL || !user.email_confirmed_at || user.is_anonymous || !uuid(user.id))
       return json({ error: 'Accès refusé' }, 403);
+  if(!hasVerifiedMfa('Bearer '+token))return json({error:'Double authentification requise'},403);
 
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body) ||

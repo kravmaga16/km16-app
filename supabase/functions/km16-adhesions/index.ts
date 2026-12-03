@@ -1,3 +1,13 @@
+// Read the assurance level only after Supabase Auth validates this same token.
+function hasVerifiedMfa(authorization: string): boolean {
+  try {
+    const payload = authorization.slice(7).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(payload)).aal === 'aal2';
+  } catch {
+    return false;
+  }
+}
+
 // Verify JWT OFF : contrôle Supabase Auth ci-dessous. Déployer aussi ../_shared/checkout-reminders.mjs.
 import Stripe from 'npm:stripe@22';
 import jpeg from 'npm:jpeg-js@0.4.4';
@@ -141,7 +151,8 @@ Deno.serve(async req=>{
    if(!product||product.draft)return reply({error:'Offre indisponible.'},409);
    return reply({draft:pending.draft,offer:{product:{...product,amount:link.total_cents},count:link.count}});
   }
-  const admin=user.email?.toLowerCase()==='alexandre.marchat@gmail.com';
+  const adminIdentity=user.email?.toLowerCase()==='alexandre.marchat@gmail.com';
+  const admin=adminIdentity&&hasVerifiedMfa(token);
   if(data.action==='create-donation' || data.action==='donation-status'){
    if(!checkoutReturnId(data.order_id))return reply({error:'Dossier invalide.'},400);
    if(!live()||Deno.env.get('KM16_ADHESIONS_ALLOW_LIVE')!=='true')
@@ -181,7 +192,7 @@ Deno.serve(async req=>{
    if(!session.url)return reply({error:'Ce lien de don a expiré. Actualisez la page pour réessayer.'},409);
    return reply({url:session.url});
   }
-  if(data.action==='admin-access')return admin?reply({admin:true}):reply({error:'Accès privé'},403);
+  if(data.action==='admin-access')return adminIdentity?reply({admin:true}):reply({error:'Accès privé'},403);
   if(data.action==='photo-upload'||data.action==='member-photo-add'){
    if(!/^[0-9a-f-]{36}$/i.test(data.request_id))return reply({error:'Demande invalide'},400);
    const existing=(await db('km16_member_photos?id=eq.'+data.request_id))[0];

@@ -1,3 +1,14 @@
+
+// Read the assurance level only after Supabase Auth validates this same token.
+function hasVerifiedMfa(authorization: string): boolean {
+  try {
+    const payload = authorization.slice(7).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(payload)).aal === 'aal2';
+  } catch {
+    return false;
+  }
+}
+
 const BASE=Deno.env.get('SUPABASE_URL')!;
 const SERVICE=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const ADMIN='alexandre.marchat@gmail.com';
@@ -93,6 +104,7 @@ Deno.serve(async(req:Request)=>{
    return reply({ok:true});
   }
   if((await verifiedUser(req))?.email?.toLowerCase()!==ADMIN)return reply({error:'Accès réservé à l’administration KM16'},403);
+  if(!hasVerifiedMfa(req.headers.get('authorization')||''))return reply({error:'Double authentification requise'},403);
   if(action==='admin_list'){
    const sessions=await db('km16_course_sessions?select=id,course_key,session_date,category,start_time,end_time,venue,enabled&order=session_date.desc&limit=1000');
    const bookings=await db('km16_course_bookings?select=id,session_id,first_name,last_name,email,status,created_at,cancelled_at,read_at,trial_order_id&order=created_at.desc&limit=2000');

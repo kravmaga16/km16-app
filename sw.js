@@ -1,12 +1,34 @@
-const CACHE='km16-app-20261203-cache-public';const FILES=['./','./index.html','./logo-km16.png','./equipe-km16-480.webp','./equipe-km16-800.webp','./equipe-km16-1200.webp','./icon-192.png','./icon-512.png','./manifest.webmanifest','./robots.txt','./sitemap.xml','./stage-visibility.js?v=2','./km16-mobile.css?v=1','./app-navigation.css?v=1','./app-navigation.mjs?v=aria-20261115'];self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('km16-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
-const PUBLIC_URLS=new Set(FILES.map(file=>new URL(file,self.registration.scope).href));
+const CACHE='km16-app-20261204-public-assets';
+const PAGES=['./','./index.html'];
+const VERSIONED=['./stage-visibility.js?v=2','./km16-mobile.css?v=1','./app-navigation.css?v=1','./app-navigation.mjs?v=aria-20261115'];
+const IMAGES=['./logo-km16.png','./equipe-km16-480.webp','./equipe-km16-800.webp','./equipe-km16-1200.webp','./icon-192.png','./icon-512.png'];
+const absolute=files=>new Set(files.map(file=>new URL(file,self.registration.scope).href));
+const pageURLs=absolute(PAGES), versionedURLs=absolute(VERSIONED), imageURLs=absolute(IMAGES);
+
+self.addEventListener('install',event=>{
+ event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll([...PAGES,...VERSIONED])).then(()=>self.skipWaiting()));
+});
+self.addEventListener('activate',event=>{
+ event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('km16-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));
+});
 self.addEventListener('fetch',event=>{
  const request=event.request;
- if(request.method!=='GET'||!PUBLIC_URLS.has(request.url))return;
- event.respondWith(fetch(request).catch(async()=>{
-  const cache=await caches.open(CACHE);
-  return (await cache.match(request))||Response.error();
- }));
+ if(request.method!=='GET'||(!pageURLs.has(request.url)&&!versionedURLs.has(request.url)&&!imageURLs.has(request.url)))return;
+ if(pageURLs.has(request.url)){
+  event.respondWith(fetch(request).catch(async()=>await caches.match(request,{cacheName:CACHE})||Response.error()));
+  return;
+ }
+ if(versionedURLs.has(request.url)){
+  event.respondWith(caches.match(request,{cacheName:CACHE}).then(cached=>cached||fetch(request)));
+  return;
+ }
+ const cache=caches.open(CACHE);
+ const refresh=fetch(request).then(async response=>{
+  if(response.ok&&response.type==='basic')try{await (await cache).put(request,response.clone());}catch{}
+  return response;
+ });
+ event.waitUntil(refresh.then(()=>{},()=>{}));
+ event.respondWith(cache.then(async store=>await store.match(request)||refresh).catch(()=>refresh));
 });
 self.addEventListener('push',event=>{
  let d={};try{d=event.data?.json()||{};}catch{}

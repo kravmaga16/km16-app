@@ -147,7 +147,22 @@ function km16Text(tag,value,cls){const el=document.createElement(tag);if(cls)el.
 const KM16_DAYS=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
 function km16AgeLabel(value){return String(value??'').replace(/(?:6[–-][89]|5[–-]8) ans/g,'5–8 ans').replace(/10[–-]14 ans/g,'9–14 ans');}
 function km16CourseKey(row){return JSON.stringify(['Jour','Heure de début','Heure de fin','Catégorie','Lieu'].map(key=>String(row[key]||'')));}
-let km16PlanningRows=[];
+const KM16_PLANNING_CACHE='km16-public-planning-v1';
+function km16ReadCachedPlanning(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(KM16_PLANNING_CACHE)||'null');
+  const age=Date.now()-saved?.time;
+  if(age>=0&&age<86400000&&Array.isArray(saved.rows))return saved.rows.filter(row=>row&&row.Jour&&row.Catégorie&&row['Heure de début']&&row['Heure de fin']);
+ }catch{}
+ return [];
+}
+function km16StorePlanning(rows){
+ try{
+  const fields=['Jour','Heure de début','Heure de fin','Catégorie','Lieu','Instructeur'];
+  localStorage.setItem(KM16_PLANNING_CACHE,JSON.stringify({time:Date.now(),rows:rows.map(row=>Object.fromEntries(fields.map(key=>[key,String(row[key]??'')])))}));
+ }catch{}
+}
+let km16PlanningRows=km16ReadCachedPlanning();
 let km16SelectedGroup='Tous';
 document.addEventListener('click',event=>{
  const trigger=event.target.closest('[data-planning-group]');
@@ -204,6 +219,7 @@ function km16RenderPlanning(){
  }
  table.appendChild(body);wrapper.appendChild(table);target.appendChild(wrapper);
 }
+if(km16PlanningRows.length)km16RenderPlanning();
 window.KM16_receive=function(data){
  const status=document.getElementById('live-status');let total=0;
  for(const [sheet,slot] of Object.entries(KM16_SHEETS)){
@@ -239,7 +255,11 @@ window.KM16_receive=function(data){
      continue;
    }
    if(sheet==='Planning'){
-     km16PlanningRows=rows.filter(r=>r.Catégorie&&r.Jour&&r['Heure de début']&&r['Heure de fin']);total+=km16PlanningRows.length;km16RenderPlanning();continue;
+     if(Array.isArray(data?.Planning)){
+       km16PlanningRows=rows.filter(r=>r.Catégorie&&r.Jour&&r['Heure de début']&&r['Heure de fin']);
+       km16StorePlanning(km16PlanningRows);
+     }
+     total+=km16PlanningRows.length;km16RenderPlanning();continue;
    }
    const fallback=target.parentElement.querySelector('.fallback-cards');if(fallback)fallback.hidden=rows.length>0;
    for(const row of rows){total++;
@@ -260,15 +280,15 @@ window.KM16_receive=function(data){
  status.textContent=total?'Les informations du club sont à jour.':'Les informations du club seront disponibles prochainement.';status.classList.add('ok');clearTimeout(km16DataTimer);document.getElementById('data-load-status').hidden=true;
 };
 let km16DataTimer;
-function km16LoadData(){
+function km16LoadData(force=false){
  clearTimeout(km16DataTimer);document.getElementById('km16-club-data')?.remove();
  const box=document.getElementById('data-load-status'),retry=document.getElementById('data-retry'),status=document.getElementById('live-status');
  box.hidden=false;retry.hidden=true;retry.disabled=true;status.textContent='Actualisation des informations du club…';
  const fail=()=>{clearTimeout(km16DataTimer);box.hidden=false;retry.hidden=false;retry.disabled=false;status.textContent='Les informations du club ne peuvent pas être actualisées. Réessayez ou contactez KM16.';};
- const tag=document.createElement('script');tag.id='km16-club-data';tag.src=KM16_DATA_URL+'?callback=KM16_receive&t='+Date.now();tag.onerror=fail;
+ const tag=document.createElement('script');tag.id='km16-club-data';tag.src=KM16_DATA_URL+'?callback=KM16_receive&t='+(force?Date.now():Math.floor(Date.now()/300000));tag.onerror=fail;
  km16DataTimer=setTimeout(fail,20000);document.head.appendChild(tag);
 }
-document.getElementById('data-retry').onclick=km16LoadData;km16LoadData();
+document.getElementById('data-retry').onclick=()=>km16LoadData(true);km16LoadData();
 
 
 let km16StageTimer;

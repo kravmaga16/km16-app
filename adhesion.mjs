@@ -10,7 +10,7 @@ import {preparePhoto} from './member-photo.mjs?v=2';
 import {createMemberCamera} from './member-camera.mjs?v=4';
 import {parseEuro,eligibleProducts} from './purchase-links.mjs?v=liens1';
 import {splitAmount,ageOn,validateOrder} from './rules.mjs?v=inscription-20261124';
-import {createCheckoutAccess,verifiedAccount,normalizeEmail,saveOrderLoginReturn,validPersonalCheckoutReturn} from './checkout-account.mjs?v=trial-journey-20261130';
+import {createCheckoutAccess,verifiedAccount,normalizeEmail,saveOrderLoginReturn,validPersonalCheckoutReturn} from './checkout-account.mjs?v=trial-source-1';
 const $=id=>document.getElementById(id),money=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n/100);
 const client=window.supabase?.createClient('https://tlfewpbgbwesdriklxzb.supabase.co','sb_publishable_OGRSgobOGf54jlfmXGmS8g_04Ftvfsn',{auth:{storageKey:'km16-video-auth',detectSessionInUrl:false,flowType:'implicit',experimental:{passkey:true}}});
 const endpoint='https://tlfewpbgbwesdriklxzb.supabase.co/functions/v1/km16-adhesions';
@@ -647,6 +647,8 @@ async function submitCheckout(e){
   }
   payload.reminder_opt_in=payload.reminder_opt_in&&$('checkout-reminder').checked&&(!reminderAccountId||reminderAccountId===verified.user.id);
   session=verified;syncAccountForm();
+  const sourcePage=paymentReturn.get('source_essai');
+  if(isFreeTrial(selected.id,selected.amount)&&/^[a-z0-9][a-z0-9-]{0,99}$/.test(sourcePage||''))payload.trial_source_page=sourcePage;
   if(photoToUpload)await api({action:'photo-upload',request_id:payload.request_id,photo:photoToUpload},verified.user);
   const r=await api(payload,verified.user);
   if(r.free){

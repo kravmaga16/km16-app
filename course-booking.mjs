@@ -179,6 +179,8 @@ $('book-form').onsubmit=async e=>{
    const target=new URL('./adhesion.html',location.href);
    target.searchParams.set('produit','essai');
    target.searchParams.set('creneau_essai',selected.id);
+   const sourcePage=bookingParams.get('source_essai');
+   if(/^[a-z0-9][a-z0-9-]{0,99}$/.test(sourcePage||''))target.searchParams.set('source_essai',sourcePage);
    location.assign(target.href);
    return;
   }

@@ -42,6 +42,8 @@ export function safeCheckoutReturn(kind, value, origin = globalThis.location?.or
     if (clean.searchParams.get('produit') === 'essai' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(trialSlot || '')) {
       clean.searchParams.set('creneau_essai', trialSlot);
     }
+    const sourcePage = url.searchParams.get('source_essai');
+    if (['essai','essai-saint-jean'].includes(clean.searchParams.get('produit')) && /^[a-z0-9][a-z0-9-]{0,99}$/.test(sourcePage || '')) clean.searchParams.set('source_essai', sourcePage);
     const offer = new URLSearchParams(url.hash.slice(1)).get('offre');
     if (/^[a-f0-9]{64}$/.test(offer || '')) clean.hash = 'offre=' + offer;
     return clean.pathname + clean.search + clean.hash;
@@ -364,6 +366,8 @@ export function createCheckoutAccess({client, kind, host, emailInput, getDraft, 
           redirect.searchParams.set('produit', draft.productId);
           const trialSlot = new URL(url, SITE).searchParams.get('creneau_essai');
           if (draft.productId === 'essai' && trialSlot) redirect.searchParams.set('creneau_essai', trialSlot);
+          const sourcePage = new URL(url, SITE).searchParams.get('source_essai');
+          if (['essai','essai-saint-jean'].includes(draft.productId) && /^[a-z0-9][a-z0-9-]{0,99}$/.test(sourcePage || '')) redirect.searchParams.set('source_essai', sourcePage);
         }
       }
       const {error} = await timeout(client.auth.signInWithOtp({email, options: {shouldCreateUser: true, emailRedirectTo: redirect.href}}));

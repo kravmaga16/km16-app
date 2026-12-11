@@ -4,14 +4,17 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 const url=pathToFileURL(resolve('clients.html')).href;
+const guardUrl=new URL('./console-frame-guard.js',url).href;
 for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]){
   const browser=await engine.launch({headless:true});
   try{
     for(const width of [390,1280]){
       const page=await browser.newPage({viewport:{width,height:844}});
-      // Inspect HTML/CSS only: do not run the production authentication module or call Supabase.
+      // Exercise the real frame guard and CSS without loading authentication or calling Supabase.
       await page.route('**/*',route=>{
-        if(route.request().url()===url)return route.continue();
+        const request=route.request();
+        if(request.url()===url||request.url()===guardUrl||
+          (request.resourceType()==='stylesheet'&&request.url().startsWith(new URL('./',url).href)))return route.continue();
         return route.abort();
       });
       await page.goto(url);

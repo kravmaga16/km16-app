@@ -14,6 +14,9 @@ const RPC = 'km16_record_email_alert_review';
 const ACTOR = '11111111-1111-4111-8111-111111111111';
 const REQUEST = '22222222-2222-4222-8222-222222222222';
 const admin = { id: ACTOR, email: 'alexandre.marchat@gmail.com', email_confirmed_at: '2026-01-01T00:00:00Z', is_anonymous: false };
+// Synthetic claims for the offline stub; this token has no valid signature.
+const tokenForLevel = aal => 'fixture.' + Buffer.from(JSON.stringify({ aal })).toString('base64url') + '.fixture';
+const adminToken = tokenForLevel('aal2');
 const historyBody = { action: 'history', categorie: 'achats', notification_id: 1 };
 const recordBody = {
   action: 'record', categorie: 'achats', notification_id: 1, request_id: REQUEST,
@@ -82,10 +85,10 @@ function harness(options = {}) {
   if (missingEnv) delete env[missingEnv];
   vm.runInNewContext(source, {
     Deno: { serve: fn => { handler = fn; }, env: { get: key => env[key] } },
-    createClient, Request, Response, console: { error: (...args) => logs.push(args) },
+    createClient, Request, Response, atob, console: { error: (...args) => logs.push(args) },
   }, { timeout: 1000 });
   return {
-    async call({ origin = ORIGIN, method = 'POST', token = 'valid-user-jwt', body = historyBody, rawBody, authorization } = {}) {
+    async call({ origin = ORIGIN, method = 'POST', token = adminToken, body = historyBody, rawBody, authorization } = {}) {
       const headers = {};
       if (origin !== null) headers.origin = origin;
       if (authorization !== undefined) headers.authorization = authorization;
@@ -107,6 +110,7 @@ const assertNoDatabase = h => {
 test('authentication and the confirmed administrator allowlist precede all database access', async () => {
   for (const [setup, call, status] of [
     [{}, { token: null }, 401],
+    [{}, { token: tokenForLevel('aal1') }, 403],
     [{}, { authorization: 'Basic token' }, 401],
     [{}, { authorization: 'Bearer one two' }, 401],
     [{ user: null }, {}, 401],
@@ -124,7 +128,7 @@ test('authentication and the confirmed administrator allowlist precede all datab
   }
   const h = harness({ user: { ...admin, email: admin.email.toUpperCase() } });
   assert.equal((await h.call()).status, 200);
-  assert.deepEqual(h.events, ['auth:valid-user-jwt', 'service', 'read']);
+  assert.deepEqual(h.events, ['auth:' + adminToken, 'service', 'read']);
 });
 
 test('only the official origin can call POST or OPTIONS, and GET never queries data', async () => {
@@ -206,7 +210,7 @@ test('record invokes only the journal RPC with the verified server actor and exa
     p_expected_last_review_id: 0, p_decision: 'verification_effectuee',
     p_note: 'Vérification effectuée', p_actor_id: ACTOR,
   } }]);
-  assert.deepEqual(h.events, ['auth:valid-user-jwt', 'service', 'rpc']);
+  assert.deepEqual(h.events, ['auth:' + adminToken, 'service', 'rpc']);
   assert.equal(h.stats().reads, 0);
   assert.equal(h.stats().writes, 0);
 });

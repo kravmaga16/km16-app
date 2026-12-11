@@ -9,22 +9,80 @@ const book = get('next-book');
 const remove = get('next-profile-remove');
 const clear = get('next-profile-clear');
 const key = 'km16-course-profiles';
+const form = get('next-profile-form');
+const status = get('next-profile-status');
+const table = 'km16_next_course_profiles';
 const matchers = {enfants: /^enfants/i, adolescents: /^adolescents/i, adultes: /^adultes.*tous niveaux/i, noire: /préparation noire/i};
 const dateFormat = new Intl.DateTimeFormat('fr-FR', {dateStyle:'full', timeZone:'Europe/Paris'});
 const clock = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Paris', dateStyle:'short', timeStyle:'medium', hourCycle:'h23'});
 let state = {profiles: [], selected: ''};
 let sessions;
 let unavailable = false;
-try{
+let account = null;
+let ready = false;
+let busy = false;
+let legacyProfiles = [];
+try {
  const saved = JSON.parse(localStorage.getItem(key));
- if(Array.isArray(saved?.profiles)){
-  state.profiles = saved.profiles.filter(p=>typeof p?.name==='string' && typeof p.id==='string' && Object.hasOwn(matchers,p.category));
-  state.selected = (state.profiles.some(p=>p.id===saved.selected) || categories.some(option=>categoryPrefix+option.value===saved.selected)) ? saved.selected : '';
+ if (Array.isArray(saved?.profiles)) {
+  legacyProfiles = saved.profiles.filter(p => typeof p?.name === 'string' &&
+    p.name.trim().length > 0 && p.name.trim().length <= 40 &&
+    /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(p.id) &&
+    Object.hasOwn(matchers, p.category));
  }
-}catch{}
-function save(){
- try{localStorage.setItem(key,JSON.stringify(state));}catch{}
+} catch {}
+
+async function loadProfiles(active = account) {
+ const result = await active.client.from(table).select('id,name,category')
+  .eq('owner_id', active.id).order('name').order('id');
+ if (result.error) throw result.error;
+ if (active !== account) return;
+ state.profiles = result.data;
+ ready = true;
 }
+
+async function changeProfiles(action, success) {
+ const active = account;
+ if (!active || !ready || busy) return;
+ busy = true;
+ status.textContent = '';
+ render();
+ try {
+  await action(active);
+  if (account !== active) return;
+  await loadProfiles(active);
+  if (account === active) status.textContent = success;
+ } catch {
+  if (account === active) status.textContent = 'La modification n’a pas pu être confirmée. Réessayez.';
+ } finally {
+  if (account === active) {
+   busy = false;
+   render();
+  }
+ }
+}
+
+window.addEventListener('km16-profile-account-ready', async event => {
+ const active = event.detail;
+ if (account?.id === active?.id) return;
+ account = active;
+ ready = false;
+ busy = false;
+ state.profiles = [];
+ if (!state.selected.startsWith(categoryPrefix)) state.selected = '';
+ status.textContent = active ? 'Chargement des profils…' : '';
+ form.reset();
+ render();
+ if (!active) return;
+ try {
+  await loadProfiles(active);
+  if (account === active) status.textContent = '';
+ } catch {
+  if (account === active) status.textContent = 'Les profils sont indisponibles. Actualisez la page pour réessayer.';
+ }
+ if (account === active) render();
+});
+
 function render(){
  profile.replaceChildren(
   new Option('Tous les cours',''),
@@ -32,16 +90,19 @@ function render(){
   ...state.profiles.map(p=>new Option(p.name,p.id)),
  );
  profile.value = state.selected;
+ if (profile.selectedIndex < 0) profile.value = state.selected = '';
  const selected = state.profiles.find(p=>p.id===state.selected);
  const category = selected?.category ?? state.selected.slice(categoryPrefix.length);
  profile.dataset.category = category;
  const matcher = matchers[category];
  remove.hidden = !selected;
- clear.hidden = state.profiles.length === 0;
+ form.hidden = !ready;
+ for (const control of form.elements) control.disabled = busy;
+ clear.hidden = legacyProfiles.length === 0;
  book.href = './course-booking.html';
  book.textContent = 'Réserver un cours';
  if(!sessions){
-  message.textContent = unavailable ? 'Le prochain cours est indisponible. Consulte le planning ou la page de réservation.' : 'Chargement des séances…';
+  message.textContent = unavailable ? 'Le prochain cours est indisponible. Consultez le planning ou la page de réservation.' : 'Chargement des séances…';
   return;
  }
  const now = clock.format(new Date()).replace(' ','T');
@@ -56,31 +117,44 @@ function render(){
  book.href = './course-booking.html?session='+encodeURIComponent(next.id);
  book.textContent = 'Réserver cette séance';
 }
-profile.addEventListener('change',()=>{state.selected=profile.value;save();render();});
-get('next-profile-form').addEventListener('submit',event=>{
+profile.addEventListener('change', () => {
+ state.selected = profile.value;
+ render();
+});
+
+form.addEventListener('submit', event => {
  event.preventDefault();
  const name = get('next-profile-name').value.trim();
  const category = categorySelect.value;
- if(!name || !Object.hasOwn(matchers,category))return;
+ if (!name || !Object.hasOwn(matchers, category)) return;
  const id = globalThis.crypto.randomUUID();
- state.profiles.push({id,name,category});
- state.selected=id;
- save();
- event.currentTarget.reset();
- render();
+ void changeProfiles(async active => {
+  const {error} = await active.client.from(table).insert({owner_id: active.id, id, name, category});
+  if (error) throw error;
+  if (account === active) {
+   state.selected = id;
+   form.reset();
+  }
+ }, 'Profil enregistré dans votre compte.');
 });
-remove.addEventListener('click',()=>{
- state.profiles=state.profiles.filter(p=>p.id!==state.selected);
- state.selected='';
- save();
- render();
- profile.focus();
+
+remove.addEventListener('click', () => {
+ const id = state.selected;
+ void changeProfiles(async active => {
+  const {error} = await active.client.from(table).delete().eq('owner_id', active.id).eq('id', id);
+  if (error) throw error;
+  if (account === active) state.selected = '';
+ }, 'Profil retiré de votre compte.');
 });
-clear.addEventListener('click',()=>{
- try{localStorage.removeItem(key);}catch{return;}
- state={profiles:[],selected:''};
- render();
- profile.focus();
+
+clear.addEventListener('click', () => {
+ void changeProfiles(async active => {
+  const profiles = legacyProfiles.map(({id, name, category}) => ({owner_id: active.id, id, name: name.trim(), category}));
+  const {error} = await active.client.from(table).upsert(profiles, {onConflict: 'owner_id,id', ignoreDuplicates: true});
+  if (error) throw error;
+  try { localStorage.removeItem(key); } catch {}
+  legacyProfiles = [];
+ }, 'Profils importés dans votre compte.');
 });
 if(new URLSearchParams(location.search).get('profils')==='1'){
  const settings=get('next-course-profiles');

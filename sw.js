@@ -1,4 +1,4 @@
-const CACHE='km16-app-20261204-public-assets';
+const CACHE='km16-app-20261211-public-assets';
 const PAGES=['./','./index.html'];
 const VERSIONED=['./stage-visibility.js?v=2','./km16-mobile.css?v=1','./app-navigation.css?v=1','./app-navigation.mjs?v=aria-20261115'];
 const IMAGES=['./logo-km16.png','./equipe-km16-480.webp','./equipe-km16-800.webp','./equipe-km16-1200.webp','./icon-192.png','./icon-512.png'];

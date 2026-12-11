@@ -14,6 +14,9 @@ const NOW = Date.parse('2026-11-18T12:00:00.000Z');
 const PURCHASES = 'km16_admin_purchase_notifications';
 const CAMPAIGNS = 'km16_scheduled_mail_deliveries';
 const admin = { email: 'alexandre.marchat@gmail.com', email_confirmed_at: '2026-01-01', is_anonymous: false };
+// Synthetic claims for the offline stub; this token has no valid signature.
+const tokenForLevel = aal => 'fixture.' + Buffer.from(JSON.stringify({ aal })).toString('base64url') + '.fixture';
+const adminToken = tokenForLevel('aal2');
 const row = (id, state = 'failed', attempted_at = null) => ({
   id, state, attempted_at, event_key: 'purchase:' + id, recipient: 'purchase@example.invalid',
   campaign_id: 'campaign:' + id, email: 'campaign@example.invalid',
@@ -56,11 +59,11 @@ function harness({ user = admin, authError = null, purchases = [], campaigns = [
     : { from: query };
   const context = {
     Deno: { serve: fn => { handler = fn; }, env: { get: key => ({ SUPABASE_URL: 'https://example.invalid', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'secret' })[key] } },
-    createClient, Request, Response, Date: Clock, console: { error: (...args) => logs.push(args) },
+    createClient, Request, Response, atob, Date: Clock, console: { error: (...args) => logs.push(args) },
   };
   vm.runInNewContext(source, context, { timeout: 1000 });
   return {
-    call: async ({ origin = ORIGIN, method = 'POST', token = 'valid', body = { page: 0 }, rawBody } = {}) => {
+    call: async ({ origin = ORIGIN, method = 'POST', token = adminToken, body = { page: 0 }, rawBody } = {}) => {
       const headers = {};
       if (origin !== null) headers.origin = origin;
       if (token) headers.authorization = 'Bearer ' + token;
@@ -76,12 +79,12 @@ function harness({ user = admin, authError = null, purchases = [], campaigns = [
 
 test('unauthenticated and unauthorized requests cannot query tables', async () => {
   for (const opts of [
-    { token: null }, { user: { email: 'someone@example.invalid', email_confirmed_at: 'yes' } },
+    { token: null }, { token: tokenForLevel('aal1') }, { user: { email: 'someone@example.invalid', email_confirmed_at: 'yes' } },
     { user: { ...admin, is_anonymous: true } }, { user: { ...admin, email_confirmed_at: null } },
     { authError: { message: 'invalid' }, user: null },
   ]) {
     const { token, ...setup } = opts, h = harness(setup);
-    const result = await h.call(token === null ? { token: null } : {});
+    const result = await h.call({ token });
     assert.ok([401, 403].includes(result.status));
     assert.deepEqual(h.stats(), { reads: 0, writes: 0 });
   }

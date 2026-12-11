@@ -67,8 +67,10 @@ export function createMemberCamera({dialog,trigger,canOpen,onPhoto,onFile,onNati
   try{if(window.frameElement&&parent!==window)targets.push(parent,parent.visualViewport);}catch{}
   const update=()=>position();
   for(const target of targets){target?.addEventListener('resize',update);target?.addEventListener('scroll',update);}
-  const observer=new ResizeObserver(update);observer.observe(dialog);
-  viewportCleanup=()=>{observer.disconnect();for(const target of targets){target?.removeEventListener('resize',update);target?.removeEventListener('scroll',update);}};
+  // Camera state and device changes already reposition the dialog explicitly.
+  viewportCleanup=()=>{
+   for(const target of targets){target?.removeEventListener('resize',update);target?.removeEventListener('scroll',update);}
+  };
  }
 
  function crop(){

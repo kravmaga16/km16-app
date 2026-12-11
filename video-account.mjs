@@ -1,4 +1,6 @@
 import {createCheckoutAccess, verifiedAccount, normalizeEmail, getPendingCheckout, takeOrderLoginReturn, validPersonalCheckoutReturn} from './checkout-account.mjs?v=trial-source-1';
+export let profileAccount = null;
+
 (async function () {
   'use strict';
   const BASE = 'https://tlfewpbgbwesdriklxzb.supabase.co';
@@ -40,6 +42,8 @@ import {createCheckoutAccess, verifiedAccount, normalizeEmail, getPendingCheckou
   }
   function account(next) {
     const previous=session;session=verifiedAccount(next);
+    profileAccount = session ? { client, id: session.user.id } : null;
+    if (previous?.user.id !== session?.user.id) window.dispatchEvent(new Event('km16-profile-account-change'));
     if(previous&&!session){void checkoutAccess?.clear();el('kv-purchase-email').value='';el('kv-checkout-reminder').checked=false;}
     if(previous&&session&&previous.user.id!==session.user.id)el('kv-checkout-reminder').checked=false;
     const previousEmail=normalizeEmail(el('kv-purchase-email').value);

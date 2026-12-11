@@ -67,15 +67,8 @@ export function createMemberCamera({dialog,trigger,canOpen,onPhoto,onFile,onNati
   try{if(window.frameElement&&parent!==window)targets.push(parent,parent.visualViewport);}catch{}
   const update=()=>position();
   for(const target of targets){target?.addEventListener('resize',update);target?.addEventListener('scroll',update);}
-  // Reposition outside the observer delivery cycle because position changes dialog layout.
-  let frame=0;
-  const observer=new ResizeObserver(()=>{
-   if(frame)return;
-   frame=requestAnimationFrame(()=>{frame=0;update();});
-  });
-  observer.observe(dialog);
+  // Camera state and device changes already reposition the dialog explicitly.
   viewportCleanup=()=>{
-   observer.disconnect();cancelAnimationFrame(frame);
    for(const target of targets){target?.removeEventListener('resize',update);target?.removeEventListener('scroll',update);}
   };
  }

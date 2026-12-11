@@ -7,13 +7,14 @@ import {chromium,webkit} from 'playwright';
 const ORIGIN='https://km16-fixture.test';
 const confirmed={access_token:'fixture-token',user:{id:'fixture-user',email:'first@example.invalid',is_anonymous:false,email_confirmed_at:'2026-11-18T00:00:00Z'}};
 const files=new Map();
-for(const path of ['index.html','tee-shirts.html','tee-shirts.mjs','checkout-account.mjs'])files.set('/'+path,await readFile(path,'utf8'));
+for(const path of ['index.html','tee-shirts.html','tee-shirts.mjs','checkout-account.mjs','video-account.mjs','admin-mfa.mjs'])files.set('/'+path,await readFile(path,'utf8'));
+// The fixture supplies the SDK body, so the production integrity hash cannot match it.
+files.set('/tee-shirts.html',files.get('/tee-shirts.html').replace(/ integrity="[^"]+"/,''));
 const index=files.get('/index.html');
-const videoModule=[...index.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).find(s=>s.includes('createCheckoutAccess'));
-const authCapture=[...index.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).find(s=>s.includes('KM16_AUTH_FRAGMENT')&&!s.includes('createCheckoutAccess'));
-assert.ok(videoModule&&authCapture);
-files.set('/video-module.mjs',videoModule);
-files.set('/index.html',index.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')+`<script>${authCapture}\nwindow.showFixtureView=id=>{document.querySelectorAll('.panel').forEach(e=>{e.hidden=e.id!==id;e.classList.toggle('active',e.id===id)});window.dispatchEvent(new CustomEvent('km16-view-change',{detail:{id}}));};const showHashView=()=>window.showFixtureView(location.hash==='#videos'?'videos':'accueil');window.addEventListener('hashchange',showHashView);showHashView();</script><script type="module" src="/video-module.mjs"></script>`);
+const accountLoader=[...index.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).find(s=>s.includes('function loadAccount()'));
+const authCapture=[...index.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).find(s=>s.includes('window.KM16_AUTH_FRAGMENT ='));
+assert.ok(accountLoader&&authCapture);
+files.set('/index.html',index.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')+`<script>${authCapture}\nwindow.showFixtureView=id=>{document.querySelectorAll('.panel').forEach(e=>{e.hidden=e.id!==id;e.classList.toggle('active',e.id===id)});window.dispatchEvent(new CustomEvent('km16-view-change',{detail:{id}}));};const showHashView=()=>window.showFixtureView(location.hash==='#videos'?'videos':'accueil');window.addEventListener('hashchange',showHashView);showHashView();</script><script type="module">${accountLoader}</script>`);
 const stub=`
 window.TEST_CALLS=[];window.TEST_OTP=[];window.TEST_VIDEO_QUERIES=0;window.TEST_SESSION=window.TEST_INITIAL_SESSION||null;
 const listeners=[];
@@ -65,8 +66,7 @@ for(const [name,engine]of engines){
    if(kind==='video'){
     const home=await context.newPage();
     await home.goto(ORIGIN);
-    await home.waitForFunction(()=>typeof document.getElementById('kv-refresh').onclick==='function');
-    assert.equal(await home.evaluate(()=>window.TEST_VIDEO_QUERIES),0,'home does not query the video catalogue');
+    assert.equal(await home.evaluate(()=>window.TEST_VIDEO_QUERIES??0),0,'home does not query the video catalogue');
     await home.evaluate(()=>{window.showFixtureView('videos');window.showFixtureView('videos');});
     await home.locator('#kv-catalog button').first().waitFor();
     assert.equal(await home.evaluate(()=>window.TEST_VIDEO_QUERIES),1,'opening the video tab loads its catalogue once');

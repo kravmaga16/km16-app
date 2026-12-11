@@ -196,7 +196,10 @@ async function harness(browser,width,scenario){
   const handle=await hostPage.waitForSelector('#payment-console-frame');page=await handle.contentFrame();
  }else await page.goto(origin+'/adhesion.html');
  await page.waitForFunction(()=>document.querySelectorAll('#catalogue button:not([disabled])').length>0);
- await page.locator('#catalogue button:not([disabled])').first().click();
+ const paidMembership = page.locator('#catalogue .card').filter({
+  has: page.getByRole('heading', {name:'Adultes · Première inscription', exact:true}),
+ });
+ await paidMembership.getByRole('button', {name:'Choisir cette formule'}).click();
  if(scenario!=='slow-catalogue')await page.waitForFunction(()=>!document.querySelector('#pay').disabled);
  return {context,page,hostPage,events,errors,unexpected};
 }

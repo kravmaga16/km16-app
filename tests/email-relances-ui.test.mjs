@@ -453,7 +453,12 @@ for(const [name,engine] of engines)test('Course console polling: '+name,{timeout
    const booking={id:'fixture-booking',session_id:course.id,first_name:'Camille',last_name:'Cours',email:'course-fixture@example.invalid',status:'Inscrit'};
    const courseData={sessions:[course],bookings:[booking]};
    window.supabase={createClient:()=>({
-    auth:{getSession:async()=>({data:{session:admin}}),getUser:async()=>({data:{user:admin.user}}),onAuthStateChange(){}},
+    auth:{
+     getSession:async()=>({data:{session:admin}}),
+     getUser:async()=>({data:{user:admin.user}}),
+     onAuthStateChange(){},
+     mfa:{getAuthenticatorAssuranceLevel:async()=>({data:{currentLevel:'aal2'},error:null})},
+    },
     rpc:(name,args)=>{
      state.reads.push({name,args});
      if(name==='km16_admin_course_scope')return {abortSignal:async()=>{

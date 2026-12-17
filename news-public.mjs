@@ -22,7 +22,7 @@ if(target){
    if(!r.ok)throw Error('news');
    const rows=await r.json();if(!Array.isArray(rows))throw Error('news');
    const active=rows.filter(row=>!row.expires_at||Date.parse(row.expires_at)>Date.now());
-   const cards=active.map(row=>{const card=document.createElement('article');card.id='news-'+row.id;if(row.expires_at)card.dataset.expiresAt=row.expires_at;card.className='card';const h=document.createElement('h3');h.textContent=row.title;const p=document.createElement('p');p.textContent=row.body;p.style.whiteSpace='pre-wrap';const date=document.createElement('small');date.textContent=new Date(row.published_at).toLocaleDateString('fr-FR');card.append(h,date);appendImage(card,row.image_path,row.title);card.append(p);return card;});
+   const cards=active.filter(row=>row.id!=='3a4316bb-9dad-4e92-b7c2-c66475d518f1').map(row=>{const card=document.createElement('article');card.id='news-'+row.id;if(row.expires_at)card.dataset.expiresAt=row.expires_at;card.className='card';const h=document.createElement('h3');h.textContent=row.title;const p=document.createElement('p');p.textContent=row.body;p.style.whiteSpace='pre-wrap';const date=document.createElement('small');date.textContent=new Date(row.published_at).toLocaleDateString('fr-FR');card.append(h,date);appendImage(card,row.image_path,row.title);card.append(p);return card;});
    target.replaceChildren(...cards);
    if(notices){
     const messages=active.filter(row=>row.category==='cours').map(row=>{

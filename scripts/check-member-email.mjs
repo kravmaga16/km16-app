@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {createServer} from 'node:http';
+import {createHash} from 'node:crypto';
 import {resolve,extname,sep} from 'node:path';
 import {chromium,webkit} from 'playwright';
 
@@ -8,6 +9,9 @@ import {chromium,webkit} from 'playwright';
 // Auth and API doubles never create a real user, send email, upload or purchase.
 const root=resolve('.'),products=JSON.parse(await readFile('catalogue.json','utf8'));
 const confirmed={user:{email:'test@example.invalid',id:'fixture-user',is_anonymous:false,email_confirmed_at:'2026-01-01T00:00:00Z'},access_token:'fixture-only'};
+// The browser preinstalls a fake SDK. Match its digest so SRI remains active in fixtures.
+const fakeSdk='/* Auth test double already installed. */';
+const fakeSdkIntegrity='sha384-'+createHash('sha384').update(fakeSdk).digest('base64');
 const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png'};
 const server=createServer(async(req,res)=>{try{
  const name=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
@@ -18,7 +22,14 @@ const server=createServer(async(req,res)=>{try{
 
  const path=resolve(root,'.'+(name==='/'?'/index.html':name));
  if(!path.startsWith(root+sep)||!(await stat(path)).isFile())throw Error('Invalid path');
- res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream','Cache-Control':'no-store'});res.end(await readFile(path));
+ res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream','Cache-Control':'no-store'});
+ if(name==='/video-account.mjs'){
+  const source=await readFile(path,'utf8');
+  res.end(source.replace(/script\.integrity='sha384-[^']+'/,"script.integrity='"+fakeSdkIntegrity+"'"));
+ }else if(extname(path)==='.html'){
+  const source=await readFile(path,'utf8');
+  res.end(source.replace(/(<script\b[^>]*src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@[^"]+"[^>]*integrity=")sha384-[^"]+(")/gi,(_match,before,after)=>before+fakeSdkIntegrity+after));
+ }else res.end(await readFile(path));
 }catch{res.writeHead(404);res.end('Not found');}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
@@ -42,7 +53,7 @@ async function harness(browser,width,scenario){
   }
   if(url.hostname==='script.google.com'&&url.pathname.startsWith('/macros/s/'))return route.fulfill({status:200,contentType:'text/javascript',body:'/* Agenda fixture. */'});
   if(url.hostname==='km16.fr'||url.hostname==='fonts.googleapis.com'||url.hostname==='fonts.gstatic.com')return route.fulfill({status:204});
-  if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.includes('supabase'))return route.fulfill({status:200,contentType:'text/javascript',body:'/* Auth test double already installed. */'});
+  if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.includes('supabase'))return route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':origin},contentType:'text/javascript',body:fakeSdk});
   if(url.hostname==='checkout.stripe.com')return route.fulfill({status:200,contentType:'text/html',body:'<h1>Payment simulation only</h1>'});
   unexpected.push(url.origin+url.pathname);return route.abort();
  });

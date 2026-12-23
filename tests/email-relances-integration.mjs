@@ -3,7 +3,7 @@
 // Environment: API_URL, DB_URL, ANON_KEY, SERVICE_ROLE_KEY; optional MAILPIT_URL.
 // Audit tests append fictional journal entries; delivery tables remain unchanged.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -116,9 +116,73 @@ async function createAndLogin(email) {
   assert.ok(login.data?.access_token, 'real access token required');
   return { id: user.id, token: login.data.access_token };
 }
-const admin = await createAndLogin('alexandre.marchat@gmail.com');
-const member = await createAndLogin('member@example.invalid');
-passed('real Auth creates confirmed local users and returns login tokens without email APIs');
+// Use a genuine temporary TOTP factor enrolled on the isolated Auth service, never a forged JWT.
+function totp(secret, now = Date.now()) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bytes = [];
+  let value = 0, bits = 0;
+  for (const char of secret.toUpperCase().replace(/=+$/, '')) {
+    const digit = alphabet.indexOf(char);
+    assert.ok(digit >= 0, 'local Auth TOTP secret must be base32');
+    value = (value << 5) | digit;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((value >>> bits) & 255);
+      value &= (1 << bits) - 1;
+    }
+  }
+  assert.ok(bytes.length >= 10, 'local TOTP needs a valid secret');
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(now / 30_000)));
+  const digest = createHmac('sha1', Buffer.from(bytes)).update(counter).digest();
+  const offset = digest[digest.length - 1] & 15;
+  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+// RFC 6238 reference vector, truncated to six digits.
+assert.equal(totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59_000), '287082');
+function assurance(token) {
+  return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')).aal;
+}
+async function enrollAndVerifyMfa(session) {
+  assert.equal(assurance(session.token), 'aal1');
+  const enrolled = await request('/auth/v1/factors', {
+    token: session.token, method: 'POST', body: { factor_type: 'totp', friendly_name: 'Disposable CI factor' },
+  });
+  assert.ok([200, 201].includes(enrolled.status), 'local TOTP enrollment must succeed');
+  const factor = enrolled.data;
+  assert.ok(factor?.id && factor?.totp?.secret, 'local Auth must provide a TOTP factor');
+  const path = '/auth/v1/factors/' + encodeURIComponent(factor.id);
+  const challenge = await request(path + '/challenge', { token: session.token, method: 'POST', body: {} });
+  assert.equal(challenge.status, 200, 'local TOTP challenge must succeed');
+  assert.ok(challenge.data?.id, 'local TOTP challenge id is required');
+  // Avoid signing a code just before its 30-second validity period ends.
+  const phase = Date.now() % 30_000;
+  if (phase > 27_000) await delay(31_000 - phase);
+  const verified = await request(path + '/verify', {
+    token: session.token, method: 'POST',
+    body: { challenge_id: challenge.data.id, code: totp(factor.totp.secret) },
+  });
+  assert.equal(verified.status, 200, 'real local TOTP verification must succeed');
+  assert.ok(verified.data?.access_token, 'verified session must have a fresh token');
+  assert.equal(assurance(verified.data.access_token), 'aal2');
+  return { id: session.id, token: verified.data.access_token };
+}
+const adminPasswordSession = await createAndLogin('alexandre.marchat@gmail.com');
+const memberPasswordSession = await createAndLogin('member@example.invalid');
+assert.equal(assurance(adminPasswordSession.token), 'aal1');
+const withoutMfa = await call(adminPasswordSession.token);
+assert.equal(withoutMfa.status, 403, 'password-only admin must not read alerts');
+assert.deepEqual(withoutMfa.data, { error: 'Double authentification requise' });
+const withoutMfaReview = await request('/functions/v1/km16-admin-email-reviews', {
+  token: adminPasswordSession.token, method: 'POST', origin: ORIGIN,
+  body: { action: 'history', categorie: 'achats', notification_id: 1 },
+});
+assert.equal(withoutMfaReview.status, 403, 'password-only admin must not read review history');
+assert.deepEqual(withoutMfaReview.data, { error: 'Double authentification requise' });
+const admin = await enrollAndVerifyMfa(adminPasswordSession);
+const member = await enrollAndVerifyMfa(memberPasswordSession);
+passed('real Auth rejects password-only administrator and creates verified AAL2 local sessions without email APIs');
 
 for (const token of [anon, member.token]) {
   for (const table of ['km16_admin_purchase_notifications', 'km16_scheduled_mail_deliveries']) {
@@ -134,7 +198,7 @@ assert.equal((await call(null)).status, 401, 'missing token must be denied');
 const parts = admin.token.split('.');
 parts[2] = (parts[2][0] === 'A' ? 'B' : 'A') + parts[2].slice(1);
 assert.equal((await call(parts.join('.'))).status, 401, 'tampered JWT must be denied');
-passed('real server denies member, missing JWT and tampered JWT');
+passed('real server denies an MFA-verified member, missing JWT and tampered JWT');
 
 const foreign = await call(admin.token, { page: 0 }, { origin: 'https://foreign.example.invalid' });
 assert.equal(foreign.status, 403);
@@ -149,14 +213,14 @@ assert.equal((await request(functionPath, { token: admin.token, method: 'GET', o
 passed('real gateway and function enforce origin, OPTIONS and method restrictions');
 
 const initial = await call(admin.token);
-assert.equal(initial.status, 200, 'confirmed admin must be able to read alerts');
+assert.equal(initial.status, 200, 'MFA-verified admin must be able to read alerts');
 assert.equal(initial.data.page, 0);
 assert.equal(initial.data.alerts.length, 200, 'first page must be bounded per source');
 assert.equal(initial.data.has_more, true);
 assert.equal(initial.headers.get('cache-control'), 'no-store');
 assert.ok(allowedLocalCors(initial));
 assert.ok(Date.parse(initial.data.cursor.observed_at) <= Date.now());
-passed('confirmed administrator reads a bounded page with no-store headers');
+passed('MFA-verified administrator reads a bounded page with no-store headers');
 
 // Use the exact fixture instant to test the boundary deterministically over HTTP.
 // A page>0 cursor with after=0 is valid and freezes the clock independently of setup duration.

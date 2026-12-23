@@ -27,13 +27,21 @@ for (const path of root.filter(name => name.endsWith('.html') && !/^google[a-f0-
   }
   if (privatePages.includes(path)) {
     assert.match(html, /<meta\s+name="referrer"\s+content="no-referrer"/i, path);
-    if (path !== 'adhesion.html') assert.match(csp, /(?:^|;)\s*script-src\s+'self'/, path);
+    assert.match(csp, /(?:^|;)\s*script-src\s+'self'/, path);
   } else {
     assert.match(html, /<meta\s+name="referrer"\s+content="strict-origin-when-cross-origin"/i, path);
     if (path !== 'index.html') {
       assert.match(csp, /(?:^|;)\s*script-src\s+'self'(?:;|$)/, path);
       assert.match(csp, /(?:^|;)\s*form-action\s+'none'(?:;|$)/, path);
     }
+  }
+  if (path === 'index.html' || path === 'adhesion.html') {
+    assert.match(csp, /(?:^|;)\s*form-action\s+'self'(?:;|$)/, path + ': form submissions must stay on the application origin');
+  }
+  if (path === 'adhesion.html') {
+    assert.equal(csp.split(';').map(part => part.trim()).find(part => part.startsWith('script-src ')),
+      "script-src 'self' " + sdkUrl + " https://www.googletagmanager.com", path + ': use the explicit SDK and consent-gated analytics sources only');
+    assert.ok(html.includes('<script src="./adhesion-navigation.js"></script>'), path + ': early routing must be an external same-origin script');
   }
   assert.doesNotMatch(csp, /'unsafe-inline'|'unsafe-eval'/, path);
 }

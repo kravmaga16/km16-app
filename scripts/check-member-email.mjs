@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import {readFile,stat} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
+import {readBrowserFixture} from './fixture-file.mjs';
 import {createServer} from 'node:http';
 import {createHash} from 'node:crypto';
-import {resolve,extname,sep} from 'node:path';
+import {extname} from 'node:path';
 import {chromium,webkit} from 'playwright';
 
 // Shipped HTML and real ES modules, including IndexedDB draft recovery.
 // Auth and API doubles never create a real user, send email, upload or purchase.
-const root=resolve('.'),products=JSON.parse(await readFile('catalogue.json','utf8'));
+const products=JSON.parse(await readFile('catalogue.json','utf8'));
 const confirmed={user:{email:'test@example.invalid',id:'fixture-user',is_anonymous:false,email_confirmed_at:'2026-01-01T00:00:00Z'},access_token:'fixture-only'};
 // The browser preinstalls a fake SDK. Match its digest so SRI remains active in fixtures.
 const fakeSdk='/* Auth test double already installed. */';
@@ -20,16 +21,15 @@ const server=createServer(async(req,res)=>{try{
   res.end(`<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font:16px system-ui}.panel:not(.active),[hidden]{display:none!important}main{max-width:1200px;margin:auto;padding:12px}#payment-console-frame{min-height:5000px}header{height:140px;background:#222;color:#fff;padding:12px;box-sizing:border-box}</style></head><body><header>Page d’accueil KM16 — simulation locale</header><main><section id="tarifs" class="panel active"><div id="payment-console"><h2>Votre inscription</h2><p id="payment-console-status"></p><p id="payment-legacy" hidden></p><div id="payment-console-host"></div></div></section></main><script type="module" src="/payment-console.mjs"></script></body></html>`);return;
  }
 
- const path=resolve(root,'.'+(name==='/'?'/index.html':name));
- if(!path.startsWith(root+sep)||!(await stat(path)).isFile())throw Error('Invalid path');
+ const {path,bytes}=await readBrowserFixture(name);
  res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream','Cache-Control':'no-store'});
  if(name==='/video-account.mjs'){
-  const source=await readFile(path,'utf8');
+  const source=bytes.toString('utf8');
   res.end(source.replace(/script\.integrity='sha384-[^']+'/,"script.integrity='"+fakeSdkIntegrity+"'"));
  }else if(extname(path)==='.html'){
-  const source=await readFile(path,'utf8');
+  const source=bytes.toString('utf8');
   res.end(source.replace(/(<script\b[^>]*src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@[^"]+"[^>]*integrity=")sha384-[^"]+(")/gi,(_match,before,after)=>before+fakeSdkIntegrity+after));
- }else res.end(await readFile(path));
+ }else res.end(bytes);
 }catch{res.writeHead(404);res.end('Not found');}});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {normalizeEmail, verifiedAccount, safeCheckoutReturn, getPendingCheckout} from '../checkout-account.mjs';
+import {normalizeEmail, verifiedAccount, safeCheckoutReturn, getPendingCheckout, saveOrderLoginReturn, takeOrderLoginReturn} from '../checkout-account.mjs';
 
 const session = {access_token: 'simulated-session', user: {id: 'test-user', email: 'Parent@example.invalid', email_confirmed_at: '2026-11-18T00:00:00Z', is_anonymous: false}};
 assert.equal(normalizeEmail('  Parent@Example.invalid  '), 'parent@example.invalid');
@@ -37,5 +37,20 @@ assert.deepEqual(await getPendingCheckout(session), {kind: 'membership', url: po
 assert.equal(await getPendingCheckout({user: {...session.user, email: 'other@example.invalid'}}), null);
 pointer.expiresAt = Date.now() - 1;
 assert.equal(await getPendingCheckout(session), null);
+const returnStorage = new Map();
+globalThis.localStorage = {getItem: key => returnStorage.get(key) ?? null, setItem: (key,value) => returnStorage.set(key,value), removeItem: key => returnStorage.delete(key)};
+const order = '12345678-1234-1234-1234-123456789abc';
+saveOrderLoginReturn(order, 'Parent@example.invalid', 'renewal');
+assert.equal(takeOrderLoginReturn({user: {...session.user, email: 'other@example.invalid'}}), null);
+assert.equal(takeOrderLoginReturn(session), '/adhesion.html?renouveler=' + order);
+saveOrderLoginReturn(order, 'Parent@example.invalid', 'trial');
+saveOrderLoginReturn('https://untrusted.invalid', 'Parent@example.invalid', 'trial');
+assert.equal(takeOrderLoginReturn(session), null, 'invalid route clears an old return hint');
+saveOrderLoginReturn(order, 'Parent@example.invalid', 'admin');
+assert.equal(takeOrderLoginReturn(session), null);
+saveOrderLoginReturn('', 'Parent@example.invalid', 'account');
+assert.equal(takeOrderLoginReturn(session), '/adhesion.html?espace=1');
+saveOrderLoginReturn(order, 'Parent@example.invalid', 'trial');
+assert.equal(takeOrderLoginReturn(session), '/adhesion.html?apres_essai=1&essai=' + order);
 delete globalThis.localStorage;
 console.log('Passwordless checkout identity and safe-return checks passed.');

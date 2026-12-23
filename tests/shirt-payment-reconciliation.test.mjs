@@ -276,7 +276,7 @@ test('caller-supplied orders and limits are ignored; the batch and concurrency r
   assert.equal(result.body.paid, 8);
   assert.equal(h.mutations.length, 8);
   assert.equal(h.maximumActive, 4);
-  assert.equal(h.calls.filter(call => call.url.includes('api.stripe.com')).length, 8);
+  assert.equal(h.calls.filter(call => new URL(call.url).origin === 'https://api.stripe.com').length, 8);
 });
 
 test('an oversized claim response is rejected before checking any order', async () => {

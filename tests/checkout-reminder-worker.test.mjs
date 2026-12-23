@@ -282,7 +282,7 @@ test('required configuration is checked before a claim and missing live Stripe k
       const result = await h.call();
       assert.equal(result.status, 503);
       assert.equal(result.body.errors.stripe_unavailable, 1);
-      assert.equal(h.calls.some(call => call.url.startsWith('https://api.stripe.com')), false);
+      assert.equal(h.calls.some(call => new URL(call.url).origin === 'https://api.stripe.com'), false);
       assert.equal(h.messages.length, 0);
     }
   }
@@ -329,7 +329,7 @@ for (const kind of ['membership', 'shirts', 'video']) {
     const expected = kind === 'membership' ? APP + '/adhesion.html?espace=1&order=' + row.source_id
       : kind === 'shirts' ? APP + '/tee-shirts.html?sizes=M,XL' : APP + '/#videos';
     assert.ok(message.text.includes(expected));
-    assert.equal(message.text.includes('checkout.stripe.com'), false, 'expired Stripe links must never be emailed');
+    assert.equal([...message.text.matchAll(/https?:\/\/[^\s<>]+/g)].some(([link]) => new URL(link).hostname === 'checkout.stripe.com'), false, 'expired Stripe links must never be emailed');
     const rawToken = message.text.match(/checkout-reminder-stop\.html#([0-9a-f]{64})/)[1];
     assert.equal(h.preparations[0].p_token_hash, createHash('sha256').update(rawToken).digest('hex'));
     assert.notEqual(h.preparations[0].p_token_hash, rawToken);
@@ -352,7 +352,7 @@ test('unconfirmed, anonymous, banned, deleted or changed recipients are skipped 
     const result = await h.call();
     assert.equal(result.body.skipped, 1);
     assert.equal(h.finishes[0].p_error, 'identity_changed');
-    assert.equal(h.calls.some(call => call.url.startsWith('https://api.stripe.com')), false);
+    assert.equal(h.calls.some(call => new URL(call.url).origin === 'https://api.stripe.com'), false);
     assert.equal(h.messages.length, 0);
   }
   const h = harness({ userStatus: 500 });
@@ -372,7 +372,7 @@ test('claim row validation rejects non-consenting, test, malformed and unclaimed
     assert.equal(result.status, 503);
     assert.equal(result.body.errors.invalid_claim_row, 1);
     assert.equal(h.messages.length, 0);
-    assert.equal(h.calls.some(call => call.url.startsWith('https://api.stripe.com')), false);
+    assert.equal(h.calls.some(call => new URL(call.url).origin === 'https://api.stripe.com'), false);
   }
 });
 
@@ -461,7 +461,7 @@ test('a paid related session suppresses the older attempt even before its webhoo
   const result = await h.call();
   assert.equal(result.body.skipped, 1);
   assert.equal(h.messages.length, 0);
-  assert.equal(h.calls.filter(call => call.url.startsWith('https://api.stripe.com')).length, 2);
+  assert.equal(h.calls.filter(call => new URL(call.url).origin === 'https://api.stripe.com').length, 2);
 });
 
 test('payment for another child on the same account and product does not suppress this child’s reminder', async () => {

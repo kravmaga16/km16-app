@@ -277,12 +277,14 @@ async function addPhoto(page,color='#ccc'){
  await page.locator('#member-camera-use').click();
  await page.waitForFunction(()=>!document.querySelector('#member-camera-dialog').open&&document.querySelector('#photo-status').textContent.includes('Photo prête'));
 }
-async function fill(page,{photo=true,minor=false}={}){
+async function fill(page,{photo=true,minor=false,license=true}={}){
  await page.locator('#first_name').fill('Camille');await page.locator('#last_name').fill('Exemple');
  await page.locator('#birth_date-display').fill(minor?'01/01/2010':'01/01/1990');
  if(await page.locator('#contact_email').isEditable())await page.locator('#contact_email').fill('test@example.invalid');
  await page.locator('#phone').fill('0612345678');if(minor)await page.locator('#guardian_name').fill('Parent Exemple');
- for(const id of ['terms','privacy','license'])await page.locator('#'+id).check();
+ for(const id of ['terms','privacy'])await page.locator('#'+id).check();
+ if(license)await page.locator('#license').check();
+ else {assert.equal(await page.locator('#license').isDisabled(),true,'free trial must not require FEKM licence');assert.equal(await page.locator('#license').isChecked(),false);assert.equal(await page.locator('#license').isVisible(),false);}
  if(await page.locator('#eligibility-wrap').isVisible())await page.locator('#eligibility').check();
  if(photo)await addPhoto(page);
 }
@@ -730,7 +732,7 @@ try{
      assert.equal(await page.locator('#checkout-reminder-wrap').isVisible(),false,'free trials never offer payment reminders');
      assert.equal(await page.locator('#stripe-payment-note').isVisible(),false,'free trials do not display payment instructions');
      assert.equal(await page.locator('#checkout-reminder').isChecked(),false,'choosing a free trial clears earlier consent');
-     await fill(page);await submitEmail(page,events);await notify(page);
+     await fill(page,{license:false});await submitEmail(page,events);await notify(page);
      await page.locator('#pay').click();
      await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('demande gratuite a été enregistrée'));
      assert.match(await page.locator('#status').textContent(),/Confirmez votre séance d’essai/);

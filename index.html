@@ -411,7 +411,7 @@ let accountLoading;
 let paymentLoading;
 
 function loadAccount() {
-  accountLoading ??= import('./video-account.mjs?v=profils-compte-1').then(module => {
+  accountLoading ??= import('./video-account.mjs?v=security-20261223').then(module => {
     window.addEventListener('km16-profile-account-change', () => {
       window.dispatchEvent(new CustomEvent('km16-profile-account-ready', {detail: module.profileAccount}));
     });

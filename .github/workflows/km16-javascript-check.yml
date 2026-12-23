@@ -19,15 +19,19 @@ jobs:
       options: --ipc=host
     steps:
       - name: Recuperer le code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Installer Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - name: Verifier la syntaxe des modules
         run: |
           set -eu
           find . -type f \( -name '*.mjs' -o -name '*.js' \) -not -path './node_modules/*' -print0 | xargs -0 -r -n 1 node --check
+      - name: Vérifier les protections des fichiers publics et des workflows
+        run: node scripts/check-static-security.mjs
       - name: Tester la presence du parcours de connexion administrateur
         run: node scripts/check-admin-login.mjs
       - name: Verifier les garde-fous de securite de l'administration
@@ -91,7 +95,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           bash scripts/package-pages.sh "$RUNNER_TEMP/km16-pages.tar" "$GITHUB_SHA"
       - name: Conserver le paquet de prévisualisation
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: km16-preview-static
           path: ${{ runner.temp }}/km16-pages.tar
@@ -121,7 +125,9 @@ jobs:
       PGPASSWORD: phase14-test-only
       PGDATABASE: phase14_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Preparer les donnees fictives
         run: psql -v ON_ERROR_STOP=1 -f tests/phase14/postgres-fixture.sql
       - name: Installer le schema de test

@@ -164,7 +164,9 @@ export let profileAccount = null;
   }
   try {
     await new Promise((resolve,reject) => {
-      const script=document.createElement('script'); script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+      const script=document.createElement('script');
+      script.integrity='sha384-7i/4BYWz4Mn+lJfg2HWfEPfZQ7tmFKF3CTSKlXBpxWjNlLjcg+T6smpHG4gLmU1u'; script.crossOrigin='anonymous';
+      script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2';
       script.onload=resolve; script.onerror=reject; document.head.append(script);
     });
     client = window.supabase.createClient(BASE,KEY,{auth:{flowType:'implicit',detectSessionInUrl:false,storageKey:'km16-video-auth'}});

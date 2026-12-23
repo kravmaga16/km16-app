@@ -37,7 +37,9 @@ jobs:
       PGPASSWORD: phase14-test-only
       PGDATABASE: phase14_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Préparer PostgreSQL fictif
         run: psql -v ON_ERROR_STOP=1 -f tests/phase14/postgres-fixture.sql
       - name: Installer le schéma de test

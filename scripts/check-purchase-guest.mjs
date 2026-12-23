@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {chromium,webkit} from 'playwright';
 
 // Real pages and shared checkout module; every Auth/API/payment request is replaced.
@@ -33,6 +34,9 @@ window.supabase={createClient:()=>({auth,from:table=>{
  const data=table==='km16_videos'?[{id:'video-1',title:'Vidéo test',description:'Présentation',price_cents:999,currency:'eur'}]:table==='km16_purchases'?(window.TEST_OWNED?[{video_id:'video-1'}]:[]):{vimeo_id:'12345',start_seconds:0};
  const query={select(){return this},eq(){return this},order(){return Promise.resolve({data,error:null})},maybeSingle(){return Promise.resolve({data,error:null})},then(resolve,reject){return Promise.resolve({data,error:null}).then(resolve,reject)}};return query;
 }})};`;
+// Keep SRI active for the dynamically loaded SDK, using the digest of the local test double.
+const fixtureSdkIntegrity='sha384-'+createHash('sha384').update(stub).digest('base64');
+files.set('/video-account.mjs',files.get('/video-account.mjs').replace(/script\.integrity='sha384-[^']+'/,"script.integrity='"+fixtureSdkIntegrity+"'"));
 const engines=process.env.KM16_CHROMIUM_ONLY?[['Chromium',chromium]]:[['Chromium',chromium],['WebKit',webkit]];
 let count=0;
 for(const [name,engine]of engines){
@@ -44,7 +48,7 @@ for(const [name,engine]of engines){
    await context.addInitScript(({confirmed})=>{window.TEST_CONFIRMED=confirmed;},{confirmed});
    await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
-    if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.includes('supabase-js'))return route.fulfill({contentType:'application/javascript',body:stub});
+    if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.includes('supabase-js'))return route.fulfill({headers:{'Access-Control-Allow-Origin':ORIGIN},contentType:'application/javascript',body:stub});
     if(url.origin===ORIGIN){
      const path=url.pathname==='/'?'/index.html':url.pathname;
      if(files.has(path))return route.fulfill({contentType:path.endsWith('.html')?'text/html':'application/javascript',body:files.get(path)});

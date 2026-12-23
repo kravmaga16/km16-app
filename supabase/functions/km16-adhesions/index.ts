@@ -28,6 +28,11 @@ function ageOn(birth, date) {
  let age=Number(date.slice(0,4))-Number(birth.slice(0,4));
  if(date.slice(5)<birth.slice(5))age--;return age;
 }
+function requiresFekmCommitment(product) {
+ if (product.kind !== 'single') return true;
+ if (product.category === 'Stages') return false;
+ return !(['essai','essai-saint-jean'].includes(product.id) && Number(product.amount) === 0);
+}
 function validateOrder(product, data, today) {
  if(!product || product.draft)throw Error('Cette offre n’est pas ouverte');
  if(product.event_date&&product.event_date<today)throw Error('Cet événement est passé');
@@ -37,7 +42,7 @@ function validateOrder(product, data, today) {
  if(age<0||age>110||product.min_age!=null&&age<product.min_age||product.max_age!=null&&age>product.max_age)throw Error('L’âge ne correspond pas à cette formule : contactez KM16');
  if(age<18&&!String(data.guardian_name||'').trim())throw Error('Représentant légal requis pour un mineur');
  if(!/^\+?[\d ().-]{8,25}$/.test(String(data.phone||''))||String(data.phone||'').replace(/\D/g,'').length<8)throw Error('Téléphone invalide');
- if(data.terms!==true||data.license!==true||data.privacy!==true||n>1&&data.installments!==true||product.review&&data.eligibility!==true)throw Error('Veuillez compléter les confirmations');
+ if(data.terms!==true||(requiresFekmCommitment(product)&&data.license!==true)||data.privacy!==true||n>1&&data.installments!==true||product.review&&data.eligibility!==true)throw Error('Veuillez compléter les confirmations');
  return {count:n,amounts:splitAmount(product.amount,n),age};
 }
 
@@ -487,7 +492,9 @@ Deno.serve(async req=>{
     return reply({error:'Profil indisponible dans votre foyer'},400);
    householdId=value;
   }
-  const order={id,user_id:user.id,email:user.email,household_id:householdId,participant_key:participantKey,product_id:product.id,livemode:Deno.env.get('KM16_ADHESIONS_STRIPE_SECRET_KEY').startsWith('sk_live_'),title:product.title,total_cents:product.amount,count:valid.count,amounts:valid.amounts,first_name:data.first_name.trim(),last_name:data.last_name.trim(),birth_date:data.birth_date,phone:data.phone,guardian_name:valid.age<18?data.guardian_name.trim():null,approval:'pending',terms_version:config.terms_version,consented_at:new Date().toISOString(),license_external:true};
+  const order={id,user_id:user.id,email:user.email,household_id:householdId,participant_key:participantKey,product_id:product.id,livemode:Deno.env.get('KM16_ADHESIONS_STRIPE_SECRET_KEY').startsWith('sk_live_'),title:product.title,total_cents:product.amount,count:valid.count,amounts:valid.amounts,first_name:data.first_name.trim(),last_name:data.last_name.trim(),birth_date:data.birth_date,phone:data.phone,guardian_name:valid.age<18?data.guardian_name.trim():null,approval:'pending',terms_version:config.terms_version,consented_at:new Date().toISOString(),license_external:requiresFekmCommitment(product)};
+  const sourcePage=data.trial_source_page;
+  if(product.amount===0&&['essai','essai-saint-jean'].includes(product.id)&&typeof sourcePage==='string'&&/^[a-z0-9][a-z0-9-]{0,99}$/.test(sourcePage))Object.assign(order,{trial_source_page:sourcePage});
   if(link){
    order.purchase_link_id=link.id;order.standard_cents=link.standard_cents;
    const claimed=await db('rpc/km16_claim_purchase_link','POST',{p_hash:link.token_hash,p_order:order});

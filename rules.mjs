@@ -14,6 +14,11 @@ export function ageOn(birth, date) {
  let age=Number(date.slice(0,4))-Number(birth.slice(0,4));
  if(date.slice(5)<birth.slice(5))age--;return age;
 }
+export function requiresFekmCommitment(product) {
+ if (product.kind !== 'single') return true;
+ if (product.category === 'Stages') return false;
+ return !(['essai','essai-saint-jean'].includes(product.id) && Number(product.amount) === 0);
+}
 export function validateOrder(product, data, today) {
  if(!product || product.draft)throw Error('Cette offre n’est pas ouverte');
  if(product.event_date&&product.event_date<today)throw Error('Cet événement est passé');
@@ -24,6 +29,6 @@ export function validateOrder(product, data, today) {
  if(age<18&&!String(data.guardian_name||'').trim())throw Error('Représentant légal requis pour un mineur');
  const phone=String(data.phone||'');
  if(!/^\+?[\d ().-]{8,25}$/.test(phone)||phone.replace(/\D/g,'').length<8)throw Error('Téléphone invalide');
- if(data.terms!==true||data.license!==true||data.privacy!==true||n>1&&data.installments!==true||product.review&&data.eligibility!==true)throw Error('Veuillez compléter les confirmations');
+ if(data.terms!==true||(requiresFekmCommitment(product)&&data.license!==true)||data.privacy!==true||n>1&&data.installments!==true||product.review&&data.eligibility!==true)throw Error('Veuillez compléter les confirmations');
  return {count:n,amounts:splitAmount(product.amount,n),age};
 }

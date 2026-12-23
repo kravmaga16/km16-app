@@ -9,7 +9,7 @@ enhanceBirthDate(document.getElementById('birth_date'));
 import {preparePhoto} from './member-photo.mjs?v=2';
 import {createMemberCamera} from './member-camera.mjs?v=4';
 import {parseEuro,eligibleProducts} from './purchase-links.mjs?v=liens1';
-import {splitAmount,ageOn,validateOrder} from './rules.mjs?v=inscription-20261124';
+import {splitAmount,ageOn,validateOrder,requiresFekmCommitment} from './rules.mjs?v=fekm-20261223';
 import {createCheckoutAccess,verifiedAccount,normalizeEmail,saveOrderLoginReturn,validPersonalCheckoutReturn} from './checkout-account.mjs?v=trial-source-1';
 const $=id=>document.getElementById(id),money=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n/100);
 const client=window.supabase?.createClient('https://tlfewpbgbwesdriklxzb.supabase.co','sb_publishable_OGRSgobOGf54jlfmXGmS8g_04Ftvfsn',{auth:{storageKey:'km16-video-auth',detectSessionInUrl:false,flowType:'implicit',experimental:{passkey:true}}});
@@ -261,6 +261,12 @@ if($('km16-registration-steps')){
 function choose(p,{focus=true}={}){if(busy)return;if(checkoutFeedback)showCheckoutFeedback('');if(selected?.id!==p.id||Number(p.amount)<=0)$('checkout-reminder').checked=false;$('installments').checked=false;if(selected?.id!==p.id)$('eligibility').checked=false;selected=p;registrationStep('contact');if(focus&&p.kind==='annual')void trackMembershipStep('formula_chosen');$('checkout-reminder-wrap').hidden=!(Number(p.amount)>0);if(p.category==='Stages'&&!linkToken&&!embedded)prepareStageAnalytics();requestId=crypto.randomUUID();$('chosen').textContent=p.title;syncAccountForm();$('count').value=String(specialOffer?.count||1);$('count').disabled=!!specialOffer;$('payment-mode').hidden=p.kind!=='annual'||!!specialOffer;for(const o of $('count').options)o.disabled=p.kind!=='annual'&&o.value!=='1';$('eligibility-wrap').hidden=!p.review;$('eligibility').required=p.review;updateSchedule();if(focus){if(reusedMember&&!familyProfile)fillMemberDetails(reusedMember);$('selection').scrollIntoView({behavior:'smooth',block:'start'});$('first_name').focus({preventScroll:true});}}
 function updateSchedule(){
  if(!selected)return;
+ const licenseBox=$('license');
+ const required=requiresFekmCommitment(selected);
+ licenseBox.closest('label').hidden=!required;
+ licenseBox.disabled=!required;
+ licenseBox.required=required;
+ if(!required)licenseBox.checked=false;
  const installments=Number($('count').value)>1;
  $('installments-wrap').hidden=!installments;
  $('installments').required=installments;

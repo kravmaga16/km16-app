@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
+import {join} from 'node:path';
 
 const read = path => readFileSync(path, 'utf8');
 const root = readdirSync('.', {withFileTypes: true}).filter(entry => entry.isFile()).map(entry => entry.name);
@@ -50,23 +51,64 @@ for (const name of [...privatePages, 'video-account.mjs']) {
 assert.match(sw, /const PAGES=\['\.\/','\.\/index\.html'\]/, 'only public pages may be prefetched');
 assert.match(sw, /request\.method!=='GET'/, 'never cache mutating requests');
 
-// Scan only public source/configuration files; report names, never matched secret values.
+// Check the whole repository, not just files at its root. SQL migrations, server
+// functions, scripts, tests and hidden configuration are also public in this repo.
+// Never print matching secret text (including in CI error messages).
 const secretPatterns = [
-  /\b(?:sk|rk)_(?:live|test)_[a-zA-Z0-9]{16,}\b/,
-  /\bwhsec_[a-zA-Z0-9]{16,}\b/,
-  /\bsb_secret_[a-zA-Z0-9_-]{16,}\b/,
-  /\b(?:ghp_|github_pat_)[a-zA-Z0-9_]{20,}\b/,
-  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
+  ['Stripe secret or restricted key', /\b(?:sk|rk)_(?:live|test)_[a-zA-Z0-9]{16,}\b/],
+  ['Stripe webhook secret', /\bwhsec_[a-zA-Z0-9]{16,}\b/],
+  ['Supabase secret key or personal access token', /\b(?:sb_secret_[a-zA-Z0-9_-]{16,}|sbp_[a-f0-9]{40})\b/],
+  ['GitHub token', /\b(?:gh[pousr]_|github_pat_)[a-zA-Z0-9_]{20,}\b/],
+  ['Private key', /-----BEGIN (?:(?:RSA|EC|DSA|OPENSSH|ENCRYPTED) )?PRIVATE KEY-----|-----BEGIN PGP[ ]PRIVATE KEY BLOCK-----/],
 ];
-for (const path of root.filter(name => /\.(html|m?js|json|txt|xml|webmanifest)$/i.test(name))) {
-  const source = read(path);
-  for (const pattern of secretPatterns) assert.ok(!pattern.test(source), path + ': possible private credential');
+
+function secretKind(source) {
+  for (const [kind, pattern] of secretPatterns) {
+    if (pattern.test(source)) return kind;
+  }
   for (const token of source.matchAll(/\beyJ[\w-]+\.(eyJ[\w-]+)\.[\w-]+\b/g)) {
     let payload;
     try { payload = JSON.parse(Buffer.from(token[1], 'base64url').toString('utf8')); } catch { continue; }
-    assert.ok(payload.role !== 'service_role', path + ': possible privileged Supabase credential');
+    if (payload?.role === 'service_role') return 'privileged Supabase JWT';
+  }
+  return null;
+}
+
+function* repositoryFiles(directory = '.') {
+  for (const entry of readdirSync(directory, {withFileTypes: true})) {
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) yield* repositoryFiles(path);
+    else if (entry.isFile()) yield path;
   }
 }
+
+// Synthetic fixtures are assembled at runtime, never real credentials.
+assert.ok(secretKind('sk_' + 'live_' + 'x'.repeat(24)));
+assert.ok(secretKind('ghs_' + 'x'.repeat(36)));
+assert.ok(secretKind('sb_' + 'secret_' + 'x'.repeat(24)));
+assert.ok(secretKind('-----BEGIN ' + 'PRIVATE KEY-----'));
+const jwtPayload = role => Buffer.from(JSON.stringify({role})).toString('base64url');
+assert.ok(secretKind('eyJhbGciOiJIUzI1NiJ9.' + jwtPayload('service_role') + '.signature'));
+assert.equal(secretKind('eyJhbGciOiJIUzI1NiJ9.' + jwtPayload('anon') + '.signature'), null);
+assert.equal(secretKind('Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")'), null);
+
+let checkedTextFiles = 0;
+const decoder = new TextDecoder('utf-8', {fatal: true});
+for (const path of repositoryFiles()) {
+  const bytes = readFileSync(path);
+  if (bytes.includes(0)) continue; // Binary asset, not source/configuration.
+  let source;
+  try { source = decoder.decode(bytes); } catch { continue; }
+  checkedTextFiles++;
+  const kind = secretKind(source);
+  assert.ok(!kind, path + ': possible ' + kind + '; inspect privately and revoke if genuine');
+}
+// Ensure nested source and hidden workflow configuration are included in the scan.
+const scannedPaths = new Set(repositoryFiles());
+assert.ok(scannedPaths.has(join('supabase', 'functions', 'km16-adhesions', 'index.ts')));
+assert.ok(scannedPaths.has(join('.github', 'workflows', 'km16-javascript-check.yml')));
+console.log('KM16 credential pattern checks passed for ' + checkedTextFiles + ' text files.');
 
 for (const path of readdirSync('.github/workflows').filter(name => /\.ya?ml$/.test(name))) {
   const yaml = read('.github/workflows/' + path);

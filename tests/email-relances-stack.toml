@@ -35,6 +35,13 @@ minimum_password_length = 12
 enabled = true
 enable_confirmations = true
 
+[auth.mfa]
+max_enrolled_factors = 5
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
 # Captures local Auth mail; no external SMTP credentials or sending worker.
 [local_smtp]
 enabled = true

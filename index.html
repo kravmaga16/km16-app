@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'"><meta name="referrer" content="strict-origin-when-cross-origin"><script>
+<!doctype html><html lang="fr"><head><meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'; form-action 'self'"><meta name="referrer" content="strict-origin-when-cross-origin"><script>
 // Preserve email confirmation before the tab navigation consumes the hash.
 if (/[#&](access_token|error|error_code)=/.test(location.hash)) {
   window.KM16_AUTH_FRAGMENT = location.hash.slice(1);

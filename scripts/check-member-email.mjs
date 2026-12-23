@@ -324,6 +324,26 @@ try{
   const browser=await engine.launch({headless:true,...(engineName==='Chromium'&&process.env.KM16_CHROMIUM_PATH?{executablePath:process.env.KM16_CHROMIUM_PATH,args:['--no-sandbox']}: {})});
   try{
    if(!process.env.KM16_CAMERA_ONLY){
+    const cspFixture=await harness(browser,390,'guest');
+    try{
+     const {page,errors,unexpected}=cspFixture;
+     await page.evaluate(()=>{
+      window.TEST_CSP_VIOLATIONS=[];
+      window.addEventListener('securitypolicyviolation',event=>window.TEST_CSP_VIOLATIONS.push(event.effectiveDirective));
+      const script=document.createElement('script');
+      script.textContent='window.TEST_DISALLOWED_SCRIPT_RAN = true;';
+      document.head.append(script);
+      const form=document.createElement('form');
+      form.action='https://unapproved.example.invalid/fixture';
+      form.method='post';
+      document.body.append(form);
+      form.submit();
+     });
+     await page.waitForFunction(()=>window.TEST_CSP_VIOLATIONS.some(value=>value.startsWith('script-src'))&&window.TEST_CSP_VIOLATIONS.includes('form-action'));
+     assert.equal(await page.evaluate(()=>window.TEST_DISALLOWED_SCRIPT_RAN),undefined,'unapproved inline code must not execute');
+     assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[],'unapproved form submission must not reach the network');
+     console.log(`PASS ${engineName} adhesion CSP blocks inline code and cross-origin form submissions`);
+    }finally{await cspFixture.context.close();}
     for(const scenario of ['catalogue-local-error','catalogue-api-error']){
      const {context,page,errors,unexpected}=await harness(browser,390,scenario);
      try{

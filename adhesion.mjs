@@ -43,7 +43,8 @@ const trialJourney=paymentReturn.has('apres_essai')||paymentReturn.has('essai');
 const renewalJourney=paymentReturn.has('renouveler');
 const familyProfile=!accountView&&!embedded&&/^[0-9a-f-]{36}$/i.test(paymentReturn.get('profil')||'')?paymentReturn.get('profil'):'';
 const FEKM_LICENSE_CENTS=3300;
-const reuseOrder=paymentReturn.get(renewalJourney?'renouveler':'essai');
+const rawReuseOrder=paymentReturn.get(renewalJourney?'renouveler':'essai');
+const reuseOrder=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(rawReuseOrder||'')?rawReuseOrder.toLowerCase():'';
 let reusedMember=null;
 let trialReuseAttempt='';
 const requestedCategory=new URLSearchParams(location.search).get('categorie')||'Tous';
@@ -451,8 +452,9 @@ $('email-link-login').onsubmit=async event=>{
    }
   }
   const email=normalizeEmail($('account-email').value);
-  if(accountView)saveOrderLoginReturn(requestedOrder,email,'account');
-  else if(reuseOrder&&(renewalJourney||trialJourney))saveOrderLoginReturn(reuseOrder,email,renewalJourney?'renewal':'trial');
+  // A return hint only restores navigation; account authorization remains server-side.
+  const journey=accountView?'account':renewalJourney?'renewal':trialJourney?'trial':null;
+  saveOrderLoginReturn(accountView?requestedOrder:reuseOrder,email,journey);
   const redirect=new URL('https://app.km16.fr/');
   if(prorataView)redirect.searchParams.set('confirmation','admin-prorata');
   else if(accountView){

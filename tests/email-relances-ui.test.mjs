@@ -2,18 +2,16 @@
 // Authentication, read APIs, review journal and notification data are fictional doubles.
 import test, {before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile, stat} from 'node:fs/promises';
+import {readBrowserFixture} from '../scripts/fixture-file.mjs';
 import {createServer} from 'node:http';
-import {resolve, extname, sep} from 'node:path';
+import {extname} from 'node:path';
 import {chromium, webkit} from 'playwright';
 
-const root=resolve('.');
 const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png'};
 const server=createServer(async(req,res)=>{try{
- const path=resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));
- if(!path.startsWith(root+sep)||!(await stat(path)).isFile())throw Error('Invalid path');
+ const {path,bytes}=await readBrowserFixture(decodeURIComponent(new URL(req.url,'http://localhost').pathname));
  res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream','Cache-Control':'no-store'});
- res.end(await readFile(path));
+ res.end(bytes);
 }catch{res.writeHead(404);res.end('Not found');}});
 let origin;
 before(async()=>{await new Promise(done=>server.listen(0,'127.0.0.1',done));origin='http://127.0.0.1:'+server.address().port;});

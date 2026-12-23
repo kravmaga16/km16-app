@@ -17,7 +17,9 @@ const row=()=>{const el=make(rows,'article');el.className='row';return el;};
 const sessionLabel=s=>day.format(new Date(s.session_date+'T12:00:00Z'))+' · '+s.start_time.slice(0,5)+'–'+s.end_time.slice(0,5)+' · '+s.venue+' · '+courseCategoryLabel(s.category);
 const go=(parent,text,url)=>{const a=make(parent,'a',text);a.href=url;return a;};
 async function rpc(name,args){
+ const revision=accessRevision;
  const {data,error}=await db.rpc(name,args);
+ if(revision!==accessRevision)throw Error('La session a changé. Rechargez cet espace.');
  if(error)throw Error(error.message);
  return data;
 }
@@ -201,8 +203,12 @@ try{
  if(!db)throw Error('Connexion indisponible.');
  const {data,error}=await db.auth.getSession();
  if(error)throw error;
- if(privilegedView)db.auth.onAuthStateChange((event,session)=>{
-  if(event!=='INITIAL_SESSION'&&event!=='TOKEN_REFRESHED')setTimeout(()=>loadView(session),0);
+ // Every view has the same session lifecycle; URL parameters never control it.
+ db.auth.onAuthStateChange((event,session)=>{
+  if(event!=='INITIAL_SESSION'&&event!=='TOKEN_REFRESHED'){
+   ++accessRevision;rows.replaceChildren();tools.replaceChildren();
+   setTimeout(()=>loadView(session),0);
+  }
  });
  await loadView(data.session);
 }catch(error){status.textContent=error.message;}

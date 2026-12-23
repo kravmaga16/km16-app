@@ -173,9 +173,17 @@ export async function getPendingCheckout(session) {
 }
 
 const ORDER_RETURN_KEY = 'km16-order-login-return';
+const validOrderReturn = order => typeof order === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(order);
+const returnJourneys = new Set(['account', 'trial', 'renewal']);
 export function saveOrderLoginReturn(order, email, journey) {
   try {
-    localStorage.setItem(ORDER_RETURN_KEY, JSON.stringify({order, journey, email: normalizeEmail(email), expires: Date.now() + TTL}));
+    const normalized = normalizeEmail(email);
+    if (!returnJourneys.has(journey) || !validEmail(normalized) ||
+        (!validOrderReturn(order) && !(journey === 'account' && !order))) {
+      localStorage.removeItem(ORDER_RETURN_KEY);
+      return;
+    }
+    localStorage.setItem(ORDER_RETURN_KEY, JSON.stringify({order: order ? order.toLowerCase() : '', journey, email: normalized, expires: Date.now() + TTL}));
   } catch {}
 }
 export function takeOrderLoginReturn(session) {
@@ -185,9 +193,9 @@ export function takeOrderLoginReturn(session) {
     const value = JSON.parse(localStorage.getItem(ORDER_RETURN_KEY));
     if (!value || value.email !== normalizeEmail(verified.user.email)) return null;
     localStorage.removeItem(ORDER_RETURN_KEY);
-    if (value.expires <= Date.now()) return null;
+    if (!Number.isFinite(value.expires) || value.expires <= Date.now() || value.expires > Date.now() + TTL || !returnJourneys.has(value.journey)) return null;
     if (value.journey === 'account' && !value.order) return '/adhesion.html?espace=1';
-    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value.order)) return null;
+    if (!validOrderReturn(value.order)) return null;
     if (value.journey === 'trial') return '/adhesion.html?apres_essai=1&essai=' + value.order;
     if (value.journey === 'renewal') return '/adhesion.html?renouveler=' + value.order;
     return '/adhesion.html?espace=1&order=' + value.order;
